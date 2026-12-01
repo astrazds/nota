@@ -213,6 +213,7 @@ impl Shell {
                 .child(
                     Button::new("dismiss-notification")
                         .label("Dismiss")
+                        .ghost()
                         .on_click(cx.listener(|shell, _, window, cx| {
                             shell.dismiss_notification(window, cx);
                         })),
@@ -234,6 +235,7 @@ impl Shell {
         let theme = |id: &'static str, label: &'static str, theme: ThemePreference| {
             Button::new(id)
                 .label(label)
+                .ghost()
                 .selected(self.frame.theme == theme)
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     shell.dispatch(Command::SetTheme { theme }, window, cx);

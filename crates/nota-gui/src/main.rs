@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use nota_app::session::SessionOptions;
-use nota_gui::{Shell, open_session};
+use nota_gui::{Icons, Shell, open_session};
 
 fn data_directory() -> Result<Option<PathBuf>, String> {
     let mut args = std::env::args_os().skip(1);
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    gpui_kit::application().run(move |cx| {
+    gpui_kit::application().with_assets(Icons).run(move |cx| {
         // Nota installs no HTTP client. Preview therefore cannot fetch a remote image.
         nota_gui::init(cx);
         let options = WindowOptions {

@@ -4,8 +4,8 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, Rgba, Window, px, rgb};
+use gpui_kit::component::{IconNamed, Theme, ThemeMode};
+use gpui_kit::{App, AssetSource, Hsla, Rgba, SharedString, Window, px, rgb};
 
 /// Note Title, Write body, and Preview prose.
 pub const READING_FONT: &str = "Gelasio";
@@ -160,4 +160,67 @@ fn paint(theme: &mut Theme, palette: &Palette) {
     colors.table_head_foreground = color(palette.muted);
     colors.table_row_border = color(palette.border);
     colors.table_hover = color(palette.surface);
+}
+
+/// Declares each control icon once: its name, and its Lucide file under `assets/icons/ui`.
+macro_rules! glyphs {
+    ($($name:ident => $file:literal),+ $(,)?) => {
+        /// An icon on one of Nota's controls.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Glyph {
+            $($name),+
+        }
+
+        impl IconNamed for Glyph {
+            fn path(self) -> SharedString {
+                match self {
+                    $(Self::$name => concat!("icons/", $file, ".svg").into()),+
+                }
+            }
+        }
+
+        const GLYPH_FILES: &[(&str, &[u8])] = &[
+            $((
+                concat!("icons/", $file, ".svg"),
+                include_bytes!(concat!("../../../assets/icons/ui/", $file, ".svg")),
+            )),+
+        ];
+    };
+}
+
+glyphs! {
+    Notes => "panel-left",
+    NewNote => "plus",
+    Settings => "sliders-horizontal",
+    Pin => "pin",
+    Unpin => "pin-off",
+    Delete => "trash",
+    Bold => "bold",
+    Italic => "italic",
+    Heading => "heading-2",
+    BulletList => "list",
+    Link => "link",
+    Strikethrough => "strikethrough",
+    TaskList => "list-checks",
+    Table => "table",
+}
+
+/// Serves the embedded control icons to GPUI.
+pub struct Icons;
+
+impl AssetSource for Icons {
+    fn load(&self, path: &str) -> gpui_kit::Result<Option<Cow<'static, [u8]>>> {
+        Ok(GLYPH_FILES
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
+    }
+
+    fn list(&self, path: &str) -> gpui_kit::Result<Vec<SharedString>> {
+        Ok(GLYPH_FILES
+            .iter()
+            .filter(|(name, _)| name.starts_with(path))
+            .map(|(name, _)| (*name).into())
+            .collect())
+    }
 }

@@ -1,6 +1,6 @@
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::*;
@@ -20,6 +20,7 @@ impl Shell {
             .child(
                 Button::new("filter-all")
                     .label("All notes")
+                    .ghost()
                     .selected(!frame.pinned_only)
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::FilterPinned { pinned: false }, window, cx);
@@ -28,6 +29,7 @@ impl Shell {
             .child(
                 Button::new("filter-pinned")
                     .label("Pinned")
+                    .ghost()
                     .selected(frame.pinned_only)
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::FilterPinned { pinned: true }, window, cx);
@@ -36,6 +38,7 @@ impl Shell {
             .children(frame.active_tag.as_ref().map(|tag| {
                 Button::new("clear-tag-filter")
                     .label(format!("Clear {tag} filter"))
+                    .ghost()
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::FilterTag { tag: None }, window, cx);
                     }))
@@ -90,6 +93,7 @@ impl Shell {
                 .child(
                     Button::new(SharedString::from(format!("restore-{id}")))
                         .label("Restore")
+                        .ghost()
                         .on_click(cx.listener(move |shell, _, window, cx| {
                             shell.dispatch(Command::RestoreNote { id }, window, cx);
                         })),
@@ -97,6 +101,7 @@ impl Shell {
                 .child(
                     Button::new(SharedString::from(format!("delete-{id}")))
                         .label("Delete")
+                        .danger()
                         .on_click(cx.listener(move |shell, _, window, cx| {
                             shell.dispatch(Command::AskPermanentDelete { id }, window, cx);
                         })),
@@ -113,6 +118,7 @@ impl Shell {
                             "Recently deleted ({})",
                             frame.recently_deleted.len()
                         ))
+                        .ghost()
                         .selected(self.deleted_open)
                         .on_click(cx.listener(|shell, _, _, cx| {
                             shell.deleted_open = !shell.deleted_open;
@@ -128,6 +134,7 @@ impl Shell {
                             div().p_3().child(
                                 Button::new("clear-recently-deleted")
                                     .label("Clear All")
+                                    .danger()
                                     .on_click(cx.listener(|shell, _, window, cx| {
                                         shell.dispatch(Command::AskClearDeleted, window, cx);
                                     })),
@@ -181,13 +188,11 @@ impl Shell {
                     .p_3()
                     .border_t_1()
                     .border_color(cx.theme().border)
-                    .child(
-                        Button::new("open-backup")
-                            .label("Backup")
-                            .on_click(cx.listener(|shell, _, window, cx| {
-                                shell.set_panel(Some(Panel::Backup), window, cx)
-                            })),
-                    )
+                    .child(Button::new("open-backup").label("Backup").ghost().on_click(
+                        cx.listener(|shell, _, window, cx| {
+                            shell.set_panel(Some(Panel::Backup), window, cx)
+                        }),
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -196,6 +201,7 @@ impl Shell {
                     .child(
                         Button::new("open-about")
                             .label("About Nota")
+                            .ghost()
                             .on_click(cx.listener(|shell, _, window, cx| {
                                 shell.set_panel(Some(Panel::About), window, cx);
                             })),

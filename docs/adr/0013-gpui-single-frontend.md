@@ -1,6 +1,6 @@
 # One GPUI frontend in Rust
 
-Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 is in progress. Phases 5 and 6 are open.
+Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 is done. Phases 5 and 6 are open.
 
 Nota has two frontends: Relm4/GTK4 on Linux and C#/WinUI 3 on Windows. Each
 embeds a webview for Preview. This record proposes one Rust frontend built on
@@ -399,14 +399,31 @@ font family names. Live runs on Windows showed both themes, the drawer, and
 the fonts. The headless text system does not load fonts, so only the live
 runs show that they render.
 
-Open in phase 4:
+Done: icons, quiet controls, and layout insets.
 
-- The buttons are text. The bundled icons are not wired in.
-- Preview headings use Gelasio. DESIGN.md asks for Source Sans 3.
-- The pane insets and gaps in `LayoutFrame` are not applied, except the
-  Split gap.
-- Bordered default buttons, where DESIGN.md asks for quiet controls.
-- No screenshots at 560 and 760 pixels yet.
+- `glyphs!` in `theme.rs` declares each control icon once and embeds its
+  Lucide file from `assets/icons/ui`. `Icons` serves them to GPUI. Nota does
+  not ship the kit's full icon catalog.
+- Icon-only buttons carry a tooltip and an accessible name: Settings, the
+  eight Formatting Tools, delete, and pin.
+- Controls are borderless. **New note** is the one primary button, in Warm
+  Capture Yellow. Tags draw as links.
+- The editor uses `LayoutFrame::writing_insets`, and Preview uses
+  `preview_insets` inside its pane, so Split stays equal. A headless test
+  caught the unequal split that outer padding caused.
+
+Checks: live runs on Windows at 1180, 760, and 560 logical pixels, in Light
+and Dark, in Preview and Split.
+
+- The drawer, the panels, and the notification use the same quiet buttons.
+  **Delete** and **Clear All** in Recently Deleted use the theme's red.
+  Dialog and Storage Recovery actions keep a visible outline.
+- The Note Title lines up with the body text at every width.
+
+Phase 4 is done, with one recorded difference from DESIGN.md: Preview
+headings use Gelasio, not Source Sans 3. The kit's Markdown style has no
+per-heading font, and a custom heading renderer is not worth its cost for
+this. Phase 6 updates DESIGN.md to match, unless the decision changes.
 
 ## Risks
 

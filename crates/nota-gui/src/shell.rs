@@ -1,6 +1,6 @@
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -9,6 +9,8 @@ use nota_app::command::{Command, Effect};
 use nota_app::session::{Session, SessionError, SessionOptions};
 use nota_app::{Frame, MarkdownCommand, ThemePreference};
 use uuid::Uuid;
+
+use crate::theme::Glyph;
 
 mod dialog;
 mod drawer;
@@ -459,14 +461,18 @@ impl Render for Shell {
             .border_color(cx.theme().border)
             .child(
                 Button::new("toggle-notes")
+                    .icon(Glyph::Notes)
                     .label("Notes")
+                    .ghost()
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::ToggleNavigation, window, cx);
                     })),
             )
             .child(
                 Button::new("new-note")
+                    .icon(Glyph::NewNote)
                     .label("New note")
+                    .primary()
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::NewNote, window, cx);
                     })),
@@ -474,7 +480,10 @@ impl Render for Shell {
             .child(div().flex_1().text_center().child("Nota"))
             .child(
                 Button::new("open-settings")
-                    .label("Settings")
+                    .icon(Glyph::Settings)
+                    .ghost()
+                    .tooltip("Settings")
+                    .accessibility_label("Settings")
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.set_panel(Some(Panel::Settings), window, cx);
                     })),

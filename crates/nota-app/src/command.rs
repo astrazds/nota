@@ -17,7 +17,6 @@ pub struct FormatEdit {
 pub enum Effect {
     Frame(Box<Frame>),
     Edit(FormatEdit),
-    External(Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -84,10 +83,6 @@ pub enum Command {
         start: usize,
         end: usize,
         kind: MarkdownCommand,
-    },
-    ExternalNavigation {
-        uri: String,
-        user_activated: bool,
     },
     ApplyTagCleanup,
     AcceptTagSuggestion {

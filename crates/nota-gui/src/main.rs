@@ -33,6 +33,7 @@ fn main() -> ExitCode {
         }
     };
     gpui_kit::application().run(move |cx| {
+        // Nota installs no HTTP client. Preview therefore cannot fetch a remote image.
         gpui_kit::init(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

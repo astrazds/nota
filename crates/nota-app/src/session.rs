@@ -20,7 +20,6 @@ use crate::app::{AppModel, AppliedImport, NotificationTone, SaveStatus};
 use crate::command::{Command, Effect, FormatEdit};
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
-use crate::preview::external_navigation_target;
 use crate::storage::{
     CollectionEnvelope, LoadOutcome, NativeRecovery, NativeStore, Preferences, StorageError,
     write_atomic,
@@ -390,14 +389,6 @@ impl Session {
                     caret_byte: formatted.caret_byte,
                 }));
             }
-            Command::ExternalNavigation {
-                uri,
-                user_activated,
-            } => {
-                return Ok(Effect::External(
-                    external_navigation_target(&uri, user_activated).map(|uri| uri.to_string()),
-                ));
-            }
             Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();
             }
@@ -650,7 +641,6 @@ fn allowed_during_recovery(command: &Command) -> bool {
             | Command::AcceptConfirm
             | Command::DismissConfirm
             | Command::Format { .. }
-            | Command::ExternalNavigation { .. }
             | Command::Resize { .. }
             | Command::DismissNotification { .. }
     )

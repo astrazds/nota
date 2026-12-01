@@ -3,12 +3,14 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_kit::component::text::{MarkdownExtensions, TextView};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use nota_app::Frame;
 use nota_app::command::Command;
+use nota_app::preview::external_navigation_target;
 use nota_app::session::{Session, SessionError, SessionOptions};
+use nota_app::{Axis, EditorViewMode, Frame, Note, preview_markdown};
 use uuid::Uuid;
 
 /// Opens the profile. The receiver yields once for each finished background save.
@@ -179,26 +181,143 @@ impl Shell {
             .children(rows)
     }
 
-    fn editor(&self) -> impl IntoElement {
-        let editor = div().v_flex().flex_1().min_w_0().h_full().gap_3().p_4();
-        if self.frame.selected_note.is_none() {
-            return editor.child(self.frame.list_body.clone());
-        }
-        editor
+    fn editor(&self) -> AnyElement {
+        let Some(note) = self.frame.selected_note.as_ref() else {
+            return div()
+                .flex_1()
+                .p_4()
+                .child(self.frame.list_body.clone())
+                .into_any_element();
+        };
+        let layout = &self.frame.layout;
+        let split = layout.show_writing && layout.show_preview;
+        let stacked = split && layout.axis == Axis::Vertical;
+        let writing = layout.show_writing.then(|| {
+            div()
+                .id("note-body")
+                .flex_1()
+                .min_w_0()
+                .min_h(px(if stacked {
+                    layout.editor_min_height_px as f32
+                } else {
+                    0.
+                }))
+                .child(Textarea::new(&self.body).aria_label("Note body").h_full())
+                .test_support()
+        });
+        let preview = layout.show_preview.then(|| {
+            div()
+                .id("note-preview")
+                .flex_1()
+                .min_w_0()
+                .min_h(px(if stacked {
+                    layout.preview_min_height_px as f32
+                } else {
+                    0.
+                }))
+                .overflow_y_scroll()
+                .child(preview(note))
+                .test_support()
+        });
+        let panes = div()
+            .id("note-panes")
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .gap(px(layout.split_gap_px as f32))
+            .when(stacked, |panes| panes.flex_col().overflow_y_scroll())
+            .when(!split, |panes| {
+                panes.w_full().max_w(READING_MEASURE).mx_auto()
+            })
+            .children(writing)
+            .children(preview);
+        div()
+            .v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap_3()
+            .p_4()
             .child(
-                Input::new(&self.title)
-                    .id("note-title")
-                    .aria_label("Note Title"),
+                div().w_full().max_w(READING_MEASURE).mx_auto().child(
+                    Input::new(&self.title)
+                        .id("note-title")
+                        .aria_label("Note Title"),
+                ),
             )
+            .child(panes)
+            .into_any_element()
+    }
+
+    fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode_button =
+            |id: &'static str, label: &'static str, mode: EditorViewMode, name: &str| {
+                Button::new(id)
+                    .label(label)
+                    .selected(self.frame.view_mode == name)
+                    .on_click(cx.listener(move |shell, _, window, cx| {
+                        shell.dispatch(Command::SetViewMode { mode }, window, cx);
+                    }))
+            };
+        let words = self
+            .frame
+            .selected_note
+            .as_ref()
+            .map(|note| format!("{} words", note.word_count()));
+        div()
+            .h_flex()
+            .gap_3()
+            .p_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(div().flex_1().children(words))
+            .when(self.frame.selected_note.is_some(), |footer| {
+                footer
+                    .child(mode_button(
+                        "mode-write",
+                        "Write",
+                        EditorViewMode::Write,
+                        "write",
+                    ))
+                    .child(mode_button(
+                        "mode-preview",
+                        "Preview",
+                        EditorViewMode::Preview,
+                        "preview",
+                    ))
+                    .child(mode_button(
+                        "mode-split",
+                        "Split",
+                        EditorViewMode::Split,
+                        "split",
+                    ))
+            })
             .child(
                 div()
-                    .id("note-body")
+                    .h_flex()
                     .flex_1()
-                    .min_h_0()
-                    .child(Textarea::new(&self.body).aria_label("Note body").h_full())
-                    .test_support(),
+                    .justify_end()
+                    .gap_3()
+                    .children(self.error.clone())
+                    .child(self.frame.save_status.clone()),
             )
     }
+}
+
+const READING_MEASURE: Pixels = px(600.);
+
+/// Renders the Note body. Raw HTML shows as text, and a link opens only on a
+/// click and only when `external_navigation_target` allows its scheme.
+fn preview(note: &Note) -> impl IntoElement {
+    let id = SharedString::from(format!("preview-{}", note.id));
+    let source = preview_markdown(&note.title, &note.content).to_string();
+    TextView::markdown(id, source)
+        .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+        .on_link_click(|url, _, _, cx| {
+            if let Some(target) = external_navigation_target(url, true) {
+                cx.open_url(target.as_str());
+            }
+        })
 }
 
 fn window_width(window: &Window) -> f64 {
@@ -228,14 +347,6 @@ impl Render for Shell {
                     })),
             )
             .child(div().flex_1().text_center().child("Nota"));
-        let status = div()
-            .h_flex()
-            .gap_3()
-            .p_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(self.frame.save_status.clone())
-            .children(self.error.clone());
         div()
             .v_flex()
             .size_full()
@@ -250,6 +361,6 @@ impl Render for Shell {
                     })
                     .child(self.editor()),
             )
-            .child(status)
+            .child(self.footer(cx))
     }
 }

@@ -1,0 +1,270 @@
+use std::path::Path;
+
+use gpui_kit::base::test_support::texts;
+use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, Bounds, Entity, MouseButton, Point, TestAppContext,
+    VisualTestContext, Window, WindowBounds, WindowOptions, px, size,
+};
+use nota_app::session::{Session, SessionOptions};
+use nota_gui::Shell;
+
+const FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/profile-2.0.0-alpha.1/collection.json"
+);
+
+fn open_shell(profile: &Path, cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Shell>) {
+    cx.update(gpui_kit::init);
+    // The test scheduler rejects wake-ups from the save thread, so these tests do not
+    // connect the save notifications. `flush_before_close` is the save path they check.
+    let session = Session::open(SessionOptions {
+        data_directory: Some(profile.to_path_buf()),
+    })
+    .unwrap();
+    let (_, saved) = futures::channel::mpsc::unbounded();
+    cx.update(|cx| {
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Point::default(),
+                    size: size(px(1180.), px(800.)),
+                })),
+                ..Default::default()
+            },
+            cx,
+            |window, cx| cx.new(|cx| Shell::new(session, saved, window, cx)),
+        )
+        .unwrap()
+    })
+}
+
+fn saved_notes(profile: &Path) -> Vec<(String, String)> {
+    let raw = std::fs::read_to_string(profile.join("collection.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    saved["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| {
+            (
+                note["title"].as_str().unwrap().to_string(),
+                note["content"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[gpui_kit::test]
+fn a_typed_note_is_in_the_collection_file_when_the_window_may_close(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("new-note", cx);
+        window.click("note-title", cx);
+        window.input("Groceries", cx);
+        window.click("note-body", cx);
+        window.input("café ☕ and 日本語", cx);
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        let may_close = shell.update(cx, |shell, cx| shell.flush_before_close(window, cx));
+        assert!(may_close);
+        assert_eq!(shell.read(cx).frame().save_status, "saved");
+    })
+    .unwrap();
+    assert_eq!(
+        saved_notes(profile.path()),
+        [("Groceries".to_string(), "café ☕ and 日本語".to_string())]
+    );
+}
+
+#[gpui_kit::test]
+fn a_profile_written_by_the_current_release_opens_and_selects_by_click(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        let titles: Vec<String> = shell
+            .read(cx)
+            .frame()
+            .rows
+            .iter()
+            .map(|row| row.title.clone())
+            .collect();
+        assert_eq!(titles, ["Release plan", "日本語 📝"]);
+        assert_eq!(shell.read(cx).frame().recently_deleted.len(), 1);
+
+        window.click("toggle-notes", cx);
+        window.click("note-ecfe61d4-dd6b-45f3-b4eb-98dbe22782c1", cx);
+        assert_eq!(window.find("note-title").value(), Some("日本語 📝"));
+        window.click("mode-write", cx);
+
+        window.click("note-body", cx);
+        window.press("ctrl-end", cx);
+        window.input("追記", cx);
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+    })
+    .unwrap();
+    assert_eq!(
+        saved_notes(profile.path()),
+        [
+            (
+                "Release plan".to_string(),
+                "# Release plan\n\n- [ ] Ship café ☕\n".to_string()
+            ),
+            ("日本語 📝".to_string(), "本文 😀\n追記".to_string()),
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn a_failed_flush_keeps_the_window_open_until_a_retry_succeeds(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    let blocked = profile.path().join("collection.json");
+    cx.update_window(window, |_, window, cx| {
+        window.click("new-note", cx);
+        window.click("note-title", cx);
+        window.input("Must survive", cx);
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(!shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+        assert_eq!(shell.read(cx).frame().save_status, "failed");
+        std::fs::remove_dir(&blocked).unwrap();
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+    })
+    .unwrap();
+    assert_eq!(
+        saved_notes(profile.path()),
+        [("Must survive".to_string(), String::new())]
+    );
+}
+
+fn painted_in(window: &mut Window, cx: &mut gpui_kit::App, id: &'static str) -> Vec<String> {
+    window.draw(cx).clear(cx);
+    texts(window)
+        .iter()
+        .filter(|text| text.path().contains(&id.into()))
+        .map(|text| text.text().to_string())
+        .collect()
+}
+
+#[gpui_kit::test]
+fn a_nonempty_profile_opens_in_preview_without_repeating_the_title(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        assert_eq!(shell.read(cx).frame().view_mode, "preview");
+        assert_eq!(window.find("note-title").value(), Some("Release plan"));
+        assert!(window.try_find("note-body").is_none());
+        let painted = painted_in(window, cx, "note-preview");
+        assert!(
+            painted.iter().any(|text| text.contains("Ship café")),
+            "{painted:?}"
+        );
+        assert!(
+            !painted.iter().any(|text| text.contains("Release plan")),
+            "{painted:?}"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn quick_capture_opens_write_and_the_footer_switches_view_modes(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("new-note", cx);
+        assert_eq!(shell.read(cx).frame().view_mode, "write");
+        assert!(window.try_find("note-body").is_some());
+        assert!(window.try_find("note-preview").is_none());
+
+        window.click("mode-preview", cx);
+        assert!(window.try_find("note-body").is_none());
+        assert!(window.try_find("note-preview").is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn split_puts_preview_beside_the_editor_and_below_it_in_a_compact_window(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, _) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("mode-split", cx);
+        let editor = window.find("note-body").bounds();
+        let preview = window.find("note-preview").bounds();
+        assert_eq!(editor.origin.y, preview.origin.y);
+        assert!(preview.origin.x >= editor.origin.x + editor.size.width);
+        assert_eq!(editor.size.width, preview.size.width);
+    })
+    .unwrap();
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(560.), px(800.)));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let editor = window.find("note-body").bounds();
+        let preview = window.find("note-preview").bounds();
+        assert_eq!(editor.origin.x, preview.origin.x);
+        assert!(preview.origin.y >= editor.origin.y + editor.size.height);
+        assert!(editor.size.height >= px(340.));
+        assert!(preview.size.height >= px(500.));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn preview_shows_raw_html_as_text_and_opens_only_allowed_links(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, _) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("new-note", cx);
+        window.click("note-body", cx);
+        for paragraph in [
+            "<b>raw</b>",
+            "[blocked](file:///etc/passwd)",
+            "[allowed](https://example.com/)",
+        ] {
+            window.input(paragraph, cx);
+            window.press("enter", cx);
+            window.press("enter", cx);
+        }
+    })
+    .unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.click("mode-preview", cx);
+        let painted = painted_in(window, cx, "note-preview");
+        assert_eq!(painted, ["<b>raw</b>", "blocked", "allowed"]);
+    })
+    .unwrap();
+    let click_text = |cx: &mut TestAppContext, label: &str| {
+        cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            let bounds = texts(window)
+                .iter()
+                .find(|text| text.text() == label)
+                .unwrap()
+                .bounds();
+            let inside = bounds.origin + Point::new(px(4.), bounds.size.height / 2.);
+            window.pointer_down(inside, MouseButton::Left, cx);
+            window.pointer_up(inside, MouseButton::Left, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    click_text(cx, "blocked");
+    assert_eq!(cx.opened_url(), None);
+    click_text(cx, "allowed");
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/"));
+}

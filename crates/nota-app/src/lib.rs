@@ -17,6 +17,7 @@ pub use nota_core::layout::{Axis, LayoutFrame};
 pub use nota_core::markdown_editing::{
     ByteSelection, MARKDOWN_CHEATSHEET_SECTIONS, MarkdownCommand,
 };
+pub use nota_core::markdown_preview::preview_markdown;
 pub use nota_core::note_discovery::HighlightSegment;
 pub use nota_core::note_list_interaction::{NoteListDisplayState, SEARCH_DEBOUNCE_MS};
 pub use nota_core::note_workspace::FocusIntent;

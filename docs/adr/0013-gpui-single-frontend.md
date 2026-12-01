@@ -112,7 +112,7 @@ renderer:
 | Current rule | New enforcement |
 | --- | --- |
 | Raw HTML in a Note is shown as text | `MarkdownExtensions::default().raw_html(false)`. The spike confirmed it. |
-| No network requests | `image_source` resolves only `data:` URLs. |
+| No network requests | Nota installs no HTTP client, so GPUI cannot fetch a remote image. `data:` images decode in place. |
 | Links open only on user activation, and only `http`, `https`, `mailto` | `on_link_click` calls `external_navigation_target`, then `cx.open_url`. |
 | A leading H1 that repeats the Note Title is hidden | Strip it from the source before rendering. Keep the rule in `nota-core`. |
 
@@ -180,8 +180,6 @@ and builds on Rust 1.100.1. `fmt`, `check`, `clippy`, `test`, and
 
 These items wait for a later phase:
 
-- `nota_core::markdown_preview` still renders HTML. The Preview slice
-  replaces it and moves the repeated-title rule.
 - The WOFF2 fonts in `assets/fonts` have no reader. The visual system phase
   removes them.
 - `check:labels` is removed, because no UI source exists to check
@@ -226,6 +224,33 @@ Findings for later phases:
   test must type and flush in separate `update_window` calls.
 - `main` opens the `Session` before the window. A failed open prints to
   standard error and exits. A second launch needs a visible message.
+
+### Phase 3 status
+
+Done: Preview and Split with `LayoutFrame`.
+
+- `nota_core::markdown_preview::preview_markdown` returns the Markdown that
+  Preview renders. It leaves out a leading top-level heading that repeats the
+  Note Title. The HTML renderer and its tests are deleted.
+- The shell draws Write, Preview, and Split from `Frame::layout`. The footer
+  holds the word count, the View Mode Controls, and the Save Status.
+- A link click calls `external_navigation_target` directly. The
+  `ExternalNavigation` command and `Effect::External` are deleted.
+- Headless tests cover the opening view mode, the repeated title, mode
+  switching, Split geometry above and at 560 pixels, raw HTML as text, and
+  the link policy.
+- A live run on Windows drew emphasis, strikethrough, a task list, a table, a
+  quote, and a code block. A remote image made no connection to a local
+  listener.
+
+Open in this slice: Preview uses the default theme and font sizes. The
+18, 15, and 14 pixel Preview sizes belong to the visual system phase.
+Footnotes were not checked in the live run.
+
+Remaining slices: Formatting Tools; Search, Tags, and Pinned; Quick Capture
+and focus; delete, Recently Deleted, and confirmations; **Backup / Export**
+and **Import / Restore**; Storage Recovery; Settings, Theme, and Markdown
+help; Global Notification.
 
 ## Risks
 

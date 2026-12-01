@@ -451,3 +451,118 @@ fn tags_are_edited_with_a_suggestion_and_the_note_can_be_pinned(cx: &mut TestApp
     assert_eq!(note["tags"], serde_json::json!(["Work", "Rust"]));
     assert_eq!(note["is_pinned"], true);
 }
+
+const DELETED_NOTE: &str = "492c3e07-9786-4361-8050-e5474344547d";
+
+fn deleted_count(shell: &Entity<Shell>, cx: &mut TestAppContext) -> usize {
+    shell.read_with(cx, |shell, _| shell.frame().recently_deleted.len())
+}
+
+#[gpui_kit::test]
+fn deleting_a_note_asks_first_with_focus_on_cancel_and_blocks_the_window(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("confirm").is_none());
+        window.click("delete-note", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("confirm-cancel").focused(), Some(true));
+        let painted = painted_in(window, cx, "confirm-trap");
+        assert!(painted.contains(&"Move to Recently Deleted?".to_string()));
+        assert!(
+            painted.iter().any(|text| text.contains("Release plan")),
+            "{painted:?}"
+        );
+        let behind = window.find("new-note").bounds().center();
+        window.pointer_down(behind, MouseButton::Left, cx);
+        window.pointer_up(behind, MouseButton::Left, cx);
+    });
+    assert_eq!(
+        row_titles(&shell, cx).len(),
+        2,
+        "a click behind the dialog does nothing"
+    );
+
+    act(cx, window, |window, cx| window.press("enter", cx));
+    act(cx, window, |window, _| {
+        assert!(window.try_find("confirm").is_none());
+    });
+    assert_eq!(row_titles(&shell, cx).len(), 2, "Enter chose Cancel");
+
+    act(cx, window, |window, cx| window.click("delete-note", cx));
+    act(cx, window, |window, cx| window.press("escape", cx));
+    assert_eq!(row_titles(&shell, cx).len(), 2, "Escape chose Cancel");
+
+    act(cx, window, |window, cx| window.click("delete-note", cx));
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
+    assert_eq!(deleted_count(&shell, cx), 2);
+}
+
+#[gpui_kit::test]
+fn recently_deleted_restores_one_note_and_deletes_another_for_good(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("delete-note", cx));
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        assert!(window.try_find(format!("restore-{DELETED_NOTE}")).is_none());
+        window.click("toggle-recently-deleted", cx);
+    });
+    act(cx, window, |window, cx| {
+        window.click(format!("restore-{DELETED_NOTE}"), cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Old draft", "日本語 📝"]);
+    assert_eq!(deleted_count(&shell, cx), 1);
+
+    let remaining = shell.read_with(cx, |shell, _| shell.frame().recently_deleted[0].id);
+    act(cx, window, |window, cx| {
+        window.click(format!("delete-{remaining}"), cx);
+    });
+    act(cx, window, |window, cx| {
+        let painted = painted_in(window, cx, "confirm-trap");
+        assert!(painted.contains(&"Delete this note permanently?".to_string()));
+        window.click("confirm-accept", cx);
+    });
+    assert_eq!(deleted_count(&shell, cx), 0);
+
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("clear-recently-deleted").is_none());
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+    });
+    let raw = std::fs::read_to_string(profile.path().join("collection.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(saved["recently_deleted_notes"], serde_json::json!([]));
+    assert_eq!(saved["notes"].as_array().unwrap().len(), 2);
+}
+
+#[gpui_kit::test]
+fn clear_all_names_the_count_and_keeps_everything_on_cancel(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("delete-note", cx));
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click("toggle-recently-deleted", cx);
+    });
+    act(cx, window, |window, cx| {
+        window.click("clear-recently-deleted", cx);
+    });
+    act(cx, window, |window, cx| {
+        let painted = painted_in(window, cx, "confirm-trap");
+        assert!(
+            painted
+                .iter()
+                .any(|text| text.contains("2 recently deleted Notes")),
+            "{painted:?}"
+        );
+        window.click("confirm-cancel", cx);
+    });
+    assert_eq!(deleted_count(&shell, cx), 2);
+
+    act(cx, window, |window, cx| {
+        window.click("clear-recently-deleted", cx);
+    });
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    assert_eq!(deleted_count(&shell, cx), 0);
+}

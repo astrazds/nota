@@ -153,6 +153,13 @@ impl Shell {
         )
         .child(div().flex_1().text_sm().child(note.display_date()))
         .child(
+            Button::new("delete-note")
+                .label("Move to recently deleted")
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    shell.dispatch(Command::AskDelete { id }, window, cx);
+                })),
+        )
+        .child(
             Button::new("toggle-pin")
                 .label(if note.is_pinned {
                     "Unpin note"

@@ -10,6 +10,7 @@ use nota_app::session::{Session, SessionError, SessionOptions};
 use nota_app::{Frame, MarkdownCommand};
 use uuid::Uuid;
 
+mod dialog;
 mod drawer;
 mod editor;
 
@@ -34,6 +35,11 @@ pub struct Shell {
     search: Entity<InputState>,
     tags: Entity<InputState>,
     tags_loaded: bool,
+    deleted_open: bool,
+    cancel_focus: FocusHandle,
+    dialog_focus: FocusHandle,
+    /// What had focus before the confirmation opened. `Some` while it is open.
+    focus_before_confirm: Option<Option<FocusHandle>>,
     error: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
     _saves: Task<()>,
@@ -87,6 +93,10 @@ impl Shell {
             search,
             tags,
             tags_loaded: false,
+            deleted_open: false,
+            cancel_focus: cx.focus_handle(),
+            dialog_focus: cx.focus_handle(),
+            focus_before_confirm: None,
             error: None,
             _subscriptions: subscriptions,
             _saves: saves,
@@ -176,6 +186,18 @@ impl Shell {
             self.tags_loaded = true;
             self.load_tags(window, cx);
             self.tags.update(cx, |state, cx| state.focus(window, cx));
+        }
+        match (
+            self.frame.confirm.is_some(),
+            self.focus_before_confirm.take(),
+        ) {
+            (true, None) => {
+                self.focus_before_confirm = Some(window.focused(cx));
+                self.cancel_focus.focus(window, cx);
+            }
+            (true, before) => self.focus_before_confirm = before,
+            (false, Some(Some(before))) => before.focus(window, cx),
+            (false, _) => {}
         }
         cx.notify();
     }
@@ -284,6 +306,7 @@ impl Render for Shell {
             )
             .child(div().flex_1().text_center().child("Nota"));
         div()
+            .relative()
             .v_flex()
             .size_full()
             .child(top_bar)
@@ -296,5 +319,6 @@ impl Render for Shell {
                     .child(self.editor(cx)),
             )
             .child(self.footer(cx))
+            .children(self.confirmation(cx))
     }
 }

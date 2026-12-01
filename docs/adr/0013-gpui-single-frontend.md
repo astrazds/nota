@@ -281,8 +281,28 @@ Open in this slice:
 - An element is visible to `try_find` only after `test_support()`. A test
   that asserts absence must also assert presence somewhere.
 
+Done: delete, Recently Deleted, and confirmations.
+
+- `shell/dialog.rs` draws `Frame::confirm` as a modal. It covers the
+  window, keeps Tab inside, closes on Escape, and starts with focus on
+  **Cancel**. The Backup and Storage Recovery slices reuse it.
+- Note Metadata gains **Move to recently deleted**. The drawer gains a
+  collapsed **Recently deleted** section with **Restore**, **Delete**, and
+  **Clear All**.
+- Headless tests cover the prompt text, focus on Cancel, a blocked click
+  behind the dialog, Enter and Escape as Cancel, restore, permanent delete,
+  Clear All, and the saved file. A live run showed the dialog.
+
+Open in this slice:
+
+- The dialog has no dialog role for screen readers.
+- Focus returns to the earlier control when the dialog closes. No test
+  asserts it.
+- Painted-text assertions see `Label` and `TextView`, and the element path
+  ends at the focus trap id, not the inner `div` id.
+
 Remaining slices: Quick Capture
-and focus; delete, Recently Deleted, and confirmations; **Backup / Export**
+and focus; **Backup / Export**
 and **Import / Restore**; Storage Recovery; Settings, Theme, and Markdown
 help; Global Notification.
 

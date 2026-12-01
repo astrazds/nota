@@ -78,6 +78,61 @@ impl Shell {
                 }))
                 .test_support()
         });
+        let deleted = frame.recently_deleted.iter().map(|note| {
+            let id = note.id;
+            div()
+                .h_flex()
+                .gap_1()
+                .p_3()
+                .child(div().flex_1().min_w_0().child(note.title.clone()))
+                .child(
+                    Button::new(SharedString::from(format!("restore-{id}")))
+                        .label("Restore")
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            shell.dispatch(Command::RestoreNote { id }, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("delete-{id}")))
+                        .label("Delete")
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            shell.dispatch(Command::AskPermanentDelete { id }, window, cx);
+                        })),
+                )
+        });
+        let recently_deleted = div()
+            .v_flex()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(
+                div().p_3().child(
+                    Button::new("toggle-recently-deleted")
+                        .label(format!(
+                            "Recently deleted ({})",
+                            frame.recently_deleted.len()
+                        ))
+                        .selected(self.deleted_open)
+                        .on_click(cx.listener(|shell, _, _, cx| {
+                            shell.deleted_open = !shell.deleted_open;
+                            cx.notify();
+                        })),
+                ),
+            )
+            .when(self.deleted_open, |section| {
+                section
+                    .children(deleted)
+                    .when(!frame.recently_deleted.is_empty(), |section| {
+                        section.child(
+                            div().p_3().child(
+                                Button::new("clear-recently-deleted")
+                                    .label("Clear All")
+                                    .on_click(cx.listener(|shell, _, window, cx| {
+                                        shell.dispatch(Command::AskClearDeleted, window, cx);
+                                    })),
+                            ),
+                        )
+                    })
+            });
         div()
             .id("notes-drawer")
             .v_flex()
@@ -101,6 +156,7 @@ impl Shell {
                     }),
             )
             .children(rows)
+            .child(recently_deleted)
             .test_support()
     }
 }

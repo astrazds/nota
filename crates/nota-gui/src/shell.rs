@@ -176,6 +176,12 @@ impl Shell {
 
     /// Returns whether the window may close. A failed flush keeps it open for a retry.
     pub fn flush_before_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The restored size, so a maximized window does not reopen screen-sized.
+        let size = window.window_bounds().get_bounds().size;
+        self.session.remember_window_size(
+            f32::from(size.width).round() as i32,
+            f32::from(size.height).round() as i32,
+        );
         let flushed = self.session.flush();
         self.error = flushed
             .as_ref()

@@ -427,8 +427,6 @@ this. Phase 6 updates DESIGN.md to match, unless the decision changes.
 
 ### Phase 5 status
 
-In progress on the `platforms-packaging` branch.
-
 - `crates/xtask` packages the app. `mise run package` builds the release
   binary, runs `nota --version` to check that it starts, and writes the
   package for the host under `dist/`.
@@ -449,14 +447,33 @@ Checked on Windows: `mise run verify` passes. `mise run package` wrote a
 new profile and exited cleanly. The packaging tool and the storage crate
 lint clean for the Linux and macOS targets.
 
-Not checked: the Linux AppImage, the macOS bundle, and the macOS CI job have
-never run. Only CI can run them.
+Merged in [#33](https://github.com/astrazds/nota/pull/33). CI built and
+uploaded a package on Windows, Ubuntu, and macOS. The app compiled on macOS
+on the first attempt.
+
+Done after that:
+
+- The window opens at the size in `preferences.json` and stores its size on
+  close. A stored size below 360 by 400 logical pixels is raised. A maximized
+  window stores its restored size.
+- The Windows executable carries the Nota icon, embedded by
+  `crates/nota-gui/build.rs`.
+- The macOS bundle gets `Nota.icns`, built with `sips` and `iconutil`, and
+  an ad-hoc signature from `codesign`.
+- The window sets its application id, which Linux desktops match against the
+  desktop file.
+
+Checked on Windows: two headless tests cover the stored size. The packaged
+executable shows the Nota icon, opens at a stored 900 by 640, and stores the
+same size on close. The macOS icon and signature steps lint clean for the
+macOS target but have not run.
 
 Open in phase 5:
 
-- The Windows executable and the macOS bundle have no application icon.
-- Nothing is signed. macOS and Windows will warn on first launch.
-- The window size in `preferences.json` is still unused.
+- No package is signed with a real certificate, and the macOS app is not
+  notarized. Windows and macOS warn on first launch. Signing needs a Windows
+  code-signing certificate and an Apple Developer ID.
+- Nobody has launched the AppImage or the macOS app on a real desktop.
 
 ## Risks
 

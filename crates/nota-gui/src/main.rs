@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui_kit::AppContext;
 use nota_app::session::SessionOptions;
-use nota_gui::{Icons, Shell, open_session};
+use nota_gui::{Icons, Shell, open_session, window_options};
 
 /// What the command line asks for.
 enum Launch {
@@ -49,18 +49,7 @@ fn main() -> ExitCode {
     gpui_kit::application().with_assets(Icons).run(move |cx| {
         // Nota installs no HTTP client. Preview therefore cannot fetch a remote image.
         nota_gui::init(cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(1180.), px(800.)),
-                cx,
-            ))),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Nota".into()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
+        let options = window_options(session.preferences(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let opened = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Shell::new(session, saved, window, cx))

@@ -247,7 +247,18 @@ Open in this slice: Preview uses the default theme and font sizes. The
 18, 15, and 14 pixel Preview sizes belong to the visual system phase.
 Footnotes were not checked in the live run.
 
-Remaining slices: Formatting Tools; Search, Tags, and Pinned; Quick Capture
+Done: Formatting Tools.
+
+- Eight text buttons sit between the Note Title and the body while the
+  Writing Surface shows. One table, `FORMATTING`, lists them.
+- A click sends `Command::Format` with the editor's byte selection, then
+  replaces only that selection. Headless tests show that one undo removes
+  the format, that typing continues in the editor, and that the buttons hide
+  in Preview.
+- The buttons have text labels. The bundled icons belong to the visual
+  system phase.
+
+Remaining slices: Search, Tags, and Pinned; Quick Capture
 and focus; delete, Recently Deleted, and confirmations; **Backup / Export**
 and **Import / Restore**; Storage Recovery; Settings, Theme, and Markdown
 help; Global Notification.

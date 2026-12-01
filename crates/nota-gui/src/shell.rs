@@ -7,10 +7,10 @@ use gpui_kit::component::text::{MarkdownExtensions, TextView};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use nota_app::command::Command;
+use nota_app::command::{Command, Effect};
 use nota_app::preview::external_navigation_target;
 use nota_app::session::{Session, SessionError, SessionOptions};
-use nota_app::{Axis, EditorViewMode, Frame, Note, preview_markdown};
+use nota_app::{Axis, EditorViewMode, Frame, MarkdownCommand, Note, preview_markdown};
 use uuid::Uuid;
 
 /// Opens the profile. The receiver yields once for each finished background save.
@@ -90,12 +90,43 @@ impl Shell {
     }
 
     pub fn dispatch(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        self.error = self
-            .session
-            .apply(command)
+        self.apply(command, window, cx);
+    }
+
+    fn apply(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Effect> {
+        let applied = self.session.apply(command);
+        self.error = applied
+            .as_ref()
             .err()
-            .map(|error| error.message.into());
+            .map(|error| error.message.clone().into());
         self.painted(window, cx);
+        applied.ok()
+    }
+
+    /// Formats the body selection as one undo step and keeps the caret in the editor.
+    fn format(&mut self, kind: MarkdownCommand, window: &mut Window, cx: &mut Context<Self>) {
+        let selection = self.body.read(cx).selected_range();
+        let command = Command::Format {
+            content: self.body.read(cx).value().to_string(),
+            start: selection.start,
+            end: selection.end,
+            kind,
+        };
+        let Some(Effect::Edit(edit)) = self.apply(command, window, cx) else {
+            return;
+        };
+        // `set_value` would clear the undo history, so only the selection is replaced.
+        let formatted = edit.content[selection.start..edit.caret_byte].to_string();
+        self.body.update(cx, |body, cx| {
+            body.replace(formatted, window, cx);
+            body.focus(window, cx);
+        });
+        self.push_edit(window, cx);
     }
 
     /// Returns whether the window may close. A failed flush keeps it open for a retry.
@@ -132,9 +163,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, InputEvent::Change) {
-            return;
+        if matches!(event, InputEvent::Change) {
+            self.push_edit(window, cx);
         }
+    }
+
+    fn push_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(note) = self.frame.selected_note.as_ref() else {
             return;
         };
@@ -181,7 +215,7 @@ impl Shell {
             .children(rows)
     }
 
-    fn editor(&self) -> AnyElement {
+    fn editor(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(note) = self.frame.selected_note.as_ref() else {
             return div()
                 .flex_1()
@@ -219,6 +253,22 @@ impl Shell {
                 .child(preview(note))
                 .test_support()
         });
+        let formatting = layout.show_writing.then(|| {
+            div()
+                .h_flex()
+                .flex_wrap()
+                .gap_1()
+                .w_full()
+                .max_w(READING_MEASURE)
+                .mx_auto()
+                .children(FORMATTING.map(|(id, label, kind)| {
+                    Button::new(id).label(label).on_click(cx.listener(
+                        move |shell, _, window, cx| {
+                            shell.format(kind, window, cx);
+                        },
+                    ))
+                }))
+        });
         let panes = div()
             .id("note-panes")
             .flex()
@@ -245,6 +295,7 @@ impl Shell {
                         .aria_label("Note Title"),
                 ),
             )
+            .children(formatting)
             .child(panes)
             .into_any_element()
     }
@@ -306,6 +357,25 @@ impl Shell {
 
 const READING_MEASURE: Pixels = px(600.);
 
+const FORMATTING: [(&str, &str, MarkdownCommand); 8] = [
+    ("format-bold", "Bold", MarkdownCommand::Bold),
+    ("format-italic", "Italic", MarkdownCommand::Italic),
+    ("format-heading", "Heading", MarkdownCommand::Heading),
+    (
+        "format-bullet-list",
+        "Bullet list",
+        MarkdownCommand::BulletList,
+    ),
+    ("format-link", "Link", MarkdownCommand::Link),
+    (
+        "format-strikethrough",
+        "Strikethrough",
+        MarkdownCommand::Strikethrough,
+    ),
+    ("format-task-list", "Task list", MarkdownCommand::TaskList),
+    ("format-table", "Insert table", MarkdownCommand::Table),
+];
+
 /// Renders the Note body. Raw HTML shows as text, and a link opens only on a
 /// click and only when `external_navigation_target` allows its scheme.
 fn preview(note: &Note) -> impl IntoElement {
@@ -359,7 +429,7 @@ impl Render for Shell {
                     .when(self.frame.drawer_open, |main| {
                         main.child(self.note_list(cx))
                     })
-                    .child(self.editor()),
+                    .child(self.editor(cx)),
             )
             .child(self.footer(cx))
     }

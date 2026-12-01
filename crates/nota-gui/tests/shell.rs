@@ -268,3 +268,65 @@ fn preview_shows_raw_html_as_text_and_opens_only_allowed_links(cx: &mut TestAppC
     click_text(cx, "allowed");
     assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/"));
 }
+
+fn body_of(shell: &Entity<Shell>, cx: &mut TestAppContext) -> String {
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        shell
+            .frame()
+            .selected_note
+            .as_ref()
+            .unwrap()
+            .content
+            .clone()
+    })
+}
+
+#[gpui_kit::test]
+fn formatting_wraps_the_selection_as_one_undo_step_and_keeps_the_caret_in_the_editor(
+    cx: &mut TestAppContext,
+) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    let step = |cx: &mut TestAppContext, act: &dyn Fn(&mut Window, &mut gpui_kit::App)| {
+        cx.update_window(window, |_, window, cx| act(window, cx))
+            .unwrap();
+    };
+    step(cx, &|window, cx| {
+        window.click("new-note", cx);
+        window.click("note-body", cx);
+        window.input("héllo wörld", cx);
+        for _ in 0.."wörld".chars().count() {
+            window.press("shift-left", cx);
+        }
+    });
+    step(cx, &|window, cx| window.click("format-bold", cx));
+    assert_eq!(body_of(&shell, cx), "héllo **wörld**");
+
+    step(cx, &|window, cx| window.input("!", cx));
+    assert_eq!(body_of(&shell, cx), "héllo **wörld**!");
+
+    step(cx, &|window, cx| window.press("ctrl-z", cx));
+    step(cx, &|window, cx| window.press("ctrl-z", cx));
+    assert_eq!(body_of(&shell, cx), "héllo wörld");
+
+    step(cx, &|window, cx| window.click("format-task-list", cx));
+    assert_eq!(body_of(&shell, cx), "héllo - [ ] wörld");
+}
+
+#[gpui_kit::test]
+fn formatting_tools_show_only_while_the_writing_surface_does(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, _) = open_shell(profile.path(), cx);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.try_find("format-bold").is_none());
+        window.click("mode-split", cx);
+        assert!(window.try_find("format-bold").is_some());
+        window.click("mode-write", cx);
+        assert!(window.try_find("format-table").is_some());
+        window.click("mode-preview", cx);
+        assert!(window.try_find("format-bold").is_none());
+    })
+    .unwrap();
+}

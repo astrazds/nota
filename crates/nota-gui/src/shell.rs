@@ -1,6 +1,6 @@
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -9,6 +9,8 @@ use nota_app::command::{Command, Effect};
 use nota_app::session::{Session, SessionError, SessionOptions};
 use nota_app::{Frame, MarkdownCommand, ThemePreference};
 use uuid::Uuid;
+
+use crate::theme::Glyph;
 
 mod dialog;
 mod drawer;
@@ -43,6 +45,8 @@ pub struct Shell {
     search: Entity<InputState>,
     tags: Entity<InputState>,
     tags_loaded: bool,
+    /// The theme mode the window was last styled for.
+    themed: Option<ThemeMode>,
     deleted_open: bool,
     panel: Option<Panel>,
     modal_focus: FocusHandle,
@@ -108,6 +112,7 @@ impl Shell {
             search,
             tags,
             tags_loaded: false,
+            themed: None,
             deleted_open: false,
             panel: None,
             modal_focus: cx.focus_handle(),
@@ -187,8 +192,8 @@ impl Shell {
             ThemePreference::Dark => ThemeMode::Dark,
             ThemePreference::System => window.appearance().into(),
         };
-        if cx.theme().is_dark() != mode.is_dark() {
-            Theme::change(mode, Some(window), cx);
+        if self.themed.replace(mode) != Some(mode) {
+            crate::theme::apply(mode, window, cx);
         }
         let selected = self.frame.selected_note.as_ref();
         if selected.map(|note| note.id) != self.loaded {
@@ -456,14 +461,18 @@ impl Render for Shell {
             .border_color(cx.theme().border)
             .child(
                 Button::new("toggle-notes")
+                    .icon(Glyph::Notes)
                     .label("Notes")
+                    .ghost()
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::ToggleNavigation, window, cx);
                     })),
             )
             .child(
                 Button::new("new-note")
+                    .icon(Glyph::NewNote)
                     .label("New note")
+                    .primary()
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.dispatch(Command::NewNote, window, cx);
                     })),
@@ -471,7 +480,10 @@ impl Render for Shell {
             .child(div().flex_1().text_center().child("Nota"))
             .child(
                 Button::new("open-settings")
-                    .label("Settings")
+                    .icon(Glyph::Settings)
+                    .ghost()
+                    .tooltip("Settings")
+                    .accessibility_label("Settings")
                     .on_click(cx.listener(|shell, _, window, cx| {
                         shell.set_panel(Some(Panel::Settings), window, cx);
                     })),

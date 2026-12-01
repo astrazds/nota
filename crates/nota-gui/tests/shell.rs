@@ -15,7 +15,7 @@ const FIXTURE: &str = concat!(
 );
 
 fn open_shell(profile: &Path, cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Shell>) {
-    cx.update(gpui_kit::init);
+    cx.update(nota_gui::init);
     // The test scheduler rejects wake-ups from the save thread, so these tests do not
     // connect the save notifications. `flush_before_close` is the save path they check.
     let session = Session::open(SessionOptions {
@@ -963,4 +963,26 @@ fn a_global_notification_leaves_after_three_seconds_or_on_dismiss(cx: &mut TestA
         window.click("dismiss-notification", cx);
     });
     assert_eq!(message(cx), None);
+}
+
+#[gpui_kit::test]
+fn the_window_uses_notas_paper_palette_and_font_families(cx: &mut TestAppContext) {
+    use gpui_kit::component::ActiveTheme as _;
+    use gpui_kit::{Hsla, rgb};
+    let (_profile, window, _shell) = open_fixture(cx);
+    let background = |cx: &mut TestAppContext| cx.update(|cx| cx.theme().background);
+    let paper: Hsla = rgb(0xFDFCF9).into();
+    let dark_paper: Hsla = rgb(0x25221F).into();
+
+    act(cx, window, |window, cx| window.click("open-settings", cx));
+    act(cx, window, |window, cx| window.click("theme-light", cx));
+    assert_eq!(background(cx), paper);
+    act(cx, window, |window, cx| window.click("theme-dark", cx));
+    assert_eq!(background(cx), dark_paper);
+
+    // The test text system does not load fonts. A live run checks that they render.
+    cx.update(|cx| {
+        assert_eq!(cx.theme().font_family.as_ref(), "Source Sans 3");
+        assert_eq!(cx.theme().mono_font_family.as_ref(), "Source Code Pro");
+    });
 }

@@ -1,6 +1,6 @@
 # One GPUI frontend in Rust
 
-Status: Proposed. No code has changed. The spike results below are the only evidence.
+Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 is done. Phases 5 and 6 are open.
 
 Nota has two frontends: Relm4/GTK4 on Linux and C#/WinUI 3 on Windows. Each
 embeds a webview for Preview. This record proposes one Rust frontend built on
@@ -141,9 +141,10 @@ Web and mobile are out of scope.
 
 ## Migration plan
 
-Work on one integration branch. `main` keeps shipping GTK and WinUI until the
-branch passes the cutover gate. The branch does not keep the old frontends
-building.
+The plan was to work on one integration branch and to keep `main` on GTK and
+WinUI until the cutover gate. Andrejs merged phases 1 to 3 early, on
+2026-12-01. `main` now builds only the GPUI app, and it has no packaging
+until phase 5. The last GTK and WinUI source is at commit `9f6834d`.
 
 | Phase | Work | Check before the next phase |
 | --- | --- | --- |
@@ -180,8 +181,6 @@ and builds on Rust 1.100.1. `fmt`, `check`, `clippy`, `test`, and
 
 These items wait for a later phase:
 
-- The WOFF2 fonts in `assets/fonts` have no reader. The visual system phase
-  removes them.
 - `check:labels` is removed, because no UI source exists to check
   [the user guide](../usage.md) against. Phase 6 restores it for `nota-gui`.
 - The AppImage and Windows packaging scripts are removed. Phase 5 writes new
@@ -377,6 +376,54 @@ Done: Quick Capture, focus, and Global Notification.
 
 Every phase 3 slice is done. Items left open by the slices are listed above
 under each slice.
+
+### Phase 4 status
+
+Done: palette, fonts, and type.
+
+- `crates/nota-gui/src/theme.rs` owns the visual system. It registers the
+  bundled TrueType fonts and holds the Light and Dark palettes, taken from
+  the removed `nota.css` and Preview CSS.
+- `theme::apply` switches the kit theme mode and then writes Nota's colors
+  and font families through `Theme::update`. Writing through
+  `Theme::global_mut` did not hold, because the kit keeps derived tokens.
+- Gelasio sets the Note Title, the Write body, and Preview prose. Source
+  Sans 3 sets the controls. Source Code Pro sets code and the Split editor.
+- The Note Title uses `LayoutFrame::title_px`. The Write body uses
+  `LayoutFrame::body_px`. Preview uses 18, 15, or 14 pixels with a 1.9 line
+  height.
+- The WOFF2 fonts are deleted. Only the webviews read them.
+
+Checks: a headless test asserts the Light and Dark background colors and the
+font family names. Live runs on Windows showed both themes, the drawer, and
+the fonts. The headless text system does not load fonts, so only the live
+runs show that they render.
+
+Done: icons, quiet controls, and layout insets.
+
+- `glyphs!` in `theme.rs` declares each control icon once and embeds its
+  Lucide file from `assets/icons/ui`. `Icons` serves them to GPUI. Nota does
+  not ship the kit's full icon catalog.
+- Icon-only buttons carry a tooltip and an accessible name: Settings, the
+  eight Formatting Tools, delete, and pin.
+- Controls are borderless. **New note** is the one primary button, in Warm
+  Capture Yellow. Tags draw as links.
+- The editor uses `LayoutFrame::writing_insets`, and Preview uses
+  `preview_insets` inside its pane, so Split stays equal. A headless test
+  caught the unequal split that outer padding caused.
+
+Checks: live runs on Windows at 1180, 760, and 560 logical pixels, in Light
+and Dark, in Preview and Split.
+
+- The drawer, the panels, and the notification use the same quiet buttons.
+  **Delete** and **Clear All** in Recently Deleted use the theme's red.
+  Dialog and Storage Recovery actions keep a visible outline.
+- The Note Title lines up with the body text at every width.
+
+Phase 4 is done, with one recorded difference from DESIGN.md: Preview
+headings use Gelasio, not Source Sans 3. The kit's Markdown style has no
+per-heading font, and a custom heading renderer is not worth its cost for
+this. Phase 6 updates DESIGN.md to match, unless the decision changes.
 
 ## Risks
 

@@ -7,23 +7,37 @@ use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions,
 use nota_app::session::SessionOptions;
 use nota_gui::{Icons, Shell, open_session};
 
-fn data_directory() -> Result<Option<PathBuf>, String> {
+/// What the command line asks for.
+enum Launch {
+    Version,
+    Open { data_directory: Option<PathBuf> },
+}
+
+fn launch() -> Result<Launch, String> {
     let mut args = std::env::args_os().skip(1);
     let mut data_directory = None;
     while let Some(arg) = args.next() {
-        if arg == "--data-dir" {
+        if arg == "--version" {
+            return Ok(Launch::Version);
+        } else if arg == "--data-dir" {
             let path = args.next().ok_or("--data-dir needs a path")?;
             data_directory = Some(PathBuf::from(path));
         } else {
             return Err(format!("unknown argument {}", arg.to_string_lossy()));
         }
     }
-    Ok(data_directory)
+    Ok(Launch::Open { data_directory })
 }
 
 fn main() -> ExitCode {
-    let opened = data_directory().and_then(|data_directory| {
-        open_session(SessionOptions { data_directory }).map_err(|error| error.message)
+    let opened = launch().and_then(|launch| match launch {
+        Launch::Version => {
+            println!("nota {}", env!("CARGO_PKG_VERSION"));
+            std::process::exit(0);
+        }
+        Launch::Open { data_directory } => {
+            open_session(SessionOptions { data_directory }).map_err(|error| error.message)
+        }
     });
     let (session, saved) = match opened {
         Ok(opened) => opened,

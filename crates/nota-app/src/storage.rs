@@ -114,7 +114,11 @@ impl NativeStore {
         let data_home = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .ok_or(StorageError::DataDirectoryUnavailable)?;
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let data_home = std::env::var_os("HOME")
+            .map(|home| PathBuf::from(home).join("Library/Application Support"))
+            .ok_or(StorageError::DataDirectoryUnavailable)?;
+        #[cfg(not(any(windows, target_os = "macos")))]
         let data_home = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .or_else(|| {

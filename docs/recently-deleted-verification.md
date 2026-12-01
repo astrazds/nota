@@ -1,5 +1,9 @@
 # Recently Deleted visual verification
 
+This record describes the removed GTK app on 2026-09-14. The commands below
+are not in the current tree. Use [Contributing](../CONTRIBUTING.md) to build
+and run the GPUI app.
+
 The native GTK app was exercised on 2026-09-14 with the full-width Recently
 Deleted section. The screenshots use synthetic notes created through the UI
 in a disposable profile. They show the rebuilt application without external

@@ -1,6 +1,6 @@
 # Windows frontend with shared Rust application logic
 
-Status: Implemented by [PR #8](https://github.com/astrazds/nota/pull/8).
+Status: Superseded as the frontend by [ADR-0013](0013-gpui-single-frontend.md). [PR #8](https://github.com/astrazds/nota/pull/8) implemented the WinUI frontend recorded below. The unsigned Windows x64 ZIP remains. `xtask` now writes `dist/Nota-windows-x64.zip`, which contains `Nota.exe`.
 
 Nota needs a native Windows application while retaining the Linux GTK
 interface and existing collection and backup formats.

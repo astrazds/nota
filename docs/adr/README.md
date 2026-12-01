@@ -13,13 +13,13 @@ and [CONTRIBUTING.md](../../CONTRIBUTING.md) for commands.
 | [0004: Capture and recovery](0004-fast-capture-and-local-recovery.md) | Product rules remain active. Native persistence replaces the LocalStorage implementation. |
 | [0005: Editor controls and Clear All](0005-editor-first-controls-and-clear-all.md) | Explicit editing and deletion controls remain. Focus moves navigation into a drawer, Markdown help into Settings, and Clear All below the expanded Recently Deleted rows. |
 | [0006: Core modules and browser tests](0006-deep-core-modules-and-browser-visual-contracts.md) | Domain ownership principles remain. Browser modules and Playwright tooling were removed. |
-| [0007: Visual system](0007-local-notebook-visual-system.md) | Visual intent remains. GTK CSS, Pango, WinUI resources, and packaged fonts replace Tailwind and Trunk. |
+| [0007: Visual system](0007-local-notebook-visual-system.md) | Visual intent remains. `crates/nota-gui/src/theme.rs` owns the palette, bundled fonts, and control icons. |
 | [0008: Browser storage for 1.0](0008-static-browser-storage-for-1-0.md) | Superseded for the native product by ADR-0009. Describes the browser migration source. |
-| [0009: Native replacement](0009-relm4-native-replacement.md) | Implemented for Linux. ADR-0012 adds Windows and moves application logic into shared Rust crates. Format compatibility remains active. |
-| [0010: AppImage distribution](0010-appimage-first-native-distribution.md) | Active Linux packaging decision. Windows uses the ZIP described in ADR-0012. Repeat the AppImage rehearsal for relevant Linux changes. |
-| [0011: Nota identifiers](0011-product-name-nota.md) | Active. Legacy identifiers remain accepted for migration. |
-| [0012: Windows frontend](0012-windows-native-frontend.md) | Implemented. WinUI and GTK share the Rust application and storage rules. Distribution starts with an unsigned Windows x64 ZIP. |
-| [0013: One GPUI frontend](0013-gpui-single-frontend.md) | Accepted. Phases 1 to 3 are on `main`: one Rust shell on GPUI replaces the GTK and WinUI frontends. The visual system, packaging, and guides are still open. |
+| [0009: Native replacement](0009-relm4-native-replacement.md) | Superseded as the frontend by ADR-0013. Format compatibility remains active. |
+| [0010: AppImage distribution](0010-appimage-first-native-distribution.md) | Active for the Linux AppImage. `xtask` builds `dist/Nota-x86_64.AppImage`. Windows and macOS packages are in ADR-0013. |
+| [0011: Nota identifiers](0011-product-name-nota.md) | Active. The binary is `nota`. Legacy identifiers remain accepted for migration. |
+| [0012: Windows frontend](0012-windows-native-frontend.md) | Superseded as the frontend by ADR-0013. The unsigned Windows x64 ZIP remains. |
+| [0013: One GPUI frontend](0013-gpui-single-frontend.md) | Accepted. One GPUI shell is the frontend on Windows, Linux, and macOS. Phases 1 to 5 are on `main`. The screen-reader check in phase 6 is still open. |
 
 Source cutover, a stable release, and hosted browser retirement are separate
 milestones. Completion of a local rehearsal does not itself publish or retire

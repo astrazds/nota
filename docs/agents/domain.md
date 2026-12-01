@@ -7,7 +7,7 @@ terms for Notes, Tags, Backup, Desktop Transition, and Storage Recovery.
 
 Read additional guidance when the task reaches that area:
 
-- [Architecture](../architecture.md) maps behavior to the shared crates or platform frontend.
+- [Architecture](../architecture.md) maps behavior to the shared crates or the GPUI shell.
 - [Product](../../PRODUCT.md) defines users and product scope.
 - [Design](../../DESIGN.md) identifies native styling and layout owners.
 - [Brand toolkit](../brand-toolkit.md) covers icons, screenshots, and public copy.
@@ -18,11 +18,9 @@ Read additional guidance when the task reaches that area:
 
 This repository has one domain context. `nota-core` owns toolkit-independent
 behavior and compatibility formats. `nota-app` owns application state,
-persistence, recovery, and Preview HTML. `nota-desktop` owns GTK and WebKitGTK.
-`nota-ffi` exposes the shared Session to `windows/Nota.Windows`, which owns
-WinUI controls, file pickers, and WebView2. The browser frontend is no longer
-in tree. Shared data formats do not imply identical frontend controls; check
-[the user guide](../usage.md) for platform differences.
+persistence, and recovery. `nota-gui` owns the GPUI window, file dialogs, and
+Preview. The browser frontend is no longer in tree. The same controls run on
+Linux, Windows, and macOS. Check [the user guide](../usage.md) for the labels.
 
 The current Focus layout opens saved Notes in Preview, creates Notes in Write,
 and keeps navigation in an on-demand Notes drawer. Follow the current

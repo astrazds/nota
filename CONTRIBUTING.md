@@ -6,22 +6,26 @@ implement them.
 
 ## Prerequisites
 
-Use [mise](https://mise.jdx.dev/) for Rust, the Windows .NET SDK, and repository tasks.
-`mise.toml` pins the development toolchain. The workspace declares its minimum
-Rust version in `Cargo.toml`.
+Use [mise](https://mise.jdx.dev/) for Rust and the repository tasks.
+`mise.toml` pins Rust 1.100.1. The workspace declares Rust 1.100 as the
+minimum version in `Cargo.toml`.
 
-A Linux build needs a C toolchain, `pkg-config`, and development
-headers for GTK 4.22 or newer, libadwaita 1.9 or newer, Pango 1.56 or newer, and
-WebKitGTK 6. Install these through your Linux distribution. Package names and
-availability vary by distribution.
+On Linux, install the packages the [CI workflow](.github/workflows/ci.yml)
+installs before it builds:
 
-For Windows, follow the [Windows build guide](docs/windows.md). WinUI uses
-the pinned .NET SDK and a Rust DLL, without GTK or WebKitGTK. Visual Studio
-Build Tools and the Windows SDK remain machine prerequisites.
+```sh
+sudo apt-get update && sudo apt-get install --yes \
+  libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+  libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+```
 
-AppImage packaging also needs Meson, Ninja, Python 3, and network access for
-the linuxdeploy downloads. The runtime uses Bubblewrap when available to map
-the bundled WebKitGTK helpers into the path expected by WebKitGTK.
+Windows and macOS use the same `mise` tasks. CI runs them on `windows-2025`,
+`ubuntu-26.04`, and `macos-latest`.
+
+An AppImage also needs the linuxdeploy tool and network access to download it.
+Set `LINUXDEPLOY` to that binary and `APPIMAGE_EXTRACT_AND_RUN=1`, as the CI
+workflow does. Without `LINUXDEPLOY`, `mise run package` writes
+`dist/Nota.AppDir` and stops there.
 
 ## Set up and run
 
@@ -33,61 +37,49 @@ mise run setup:rust
 mise run dev
 ```
 
-`mise run dev` starts GTK on Linux and WinUI on Windows. It uses the normal
+`mise run dev` runs `cargo run -p nota-gui --locked`. It uses the normal
 application data directory. Use an [isolated profile](#use-an-isolated-profile)
 for tests with synthetic Notes.
 
-On Linux, compile a release binary with:
+A release package for the current machine is:
 
 ```sh
-mise run build:desktop
+mise run package
 ```
 
-The binary is `target/release/nota-desktop`. A Linux write-only development build
-can omit WebKitGTK:
+The outputs are listed in [the README](README.md#run-nota).
 
-```sh
-mise exec -- cargo run -p nota-desktop --no-default-features --features gui --locked
-```
-
-A headless core or shared-application check does not need GTK:
+A headless check of the core or the application crate does not open a window:
 
 ```sh
 mise run test:core
-mise exec -- cargo check -p nota-app --locked
+mise exec -- cargo test -p nota-app --locked
 ```
-
-On Windows, `mise run build:windows` builds the debug app and shared Rust DLL.
-Use `mise run package:windows` for the release folder and ZIP. The complete
-commands and prerequisites are in [the Windows guide](docs/windows.md).
 
 ## Use an isolated profile
 
-On Linux, build before setting runtime profile variables:
+Build the debug binary, then pass an absolute directory:
 
 ```sh
-mise exec -- cargo build -p nota-desktop --locked
+mise exec -- cargo build -p nota-gui --locked
 nota_profile=$(mktemp -d)
-XDG_DATA_HOME="$nota_profile" dbus-run-session -- ./target/debug/nota-desktop
+./target/debug/nota --data-dir "$nota_profile"
 ```
 
-The private D-Bus session prevents this launch from activating a running
-personal notebook. Notes go into `$nota_profile/net.astrazds.Nota`. Reuse
-the same directory and command to check persistence after a normal close.
-If you set `CARGO_TARGET_DIR`, use its binary path instead of `./target/debug/`.
+On Windows the binary is `target\debug\nota.exe`. After `mise run package`,
+the Windows app is `dist\Nota-windows-x64\Nota.exe`.
 
-On Windows, package the app, then launch a unique test profile from PowerShell:
+`--data-dir` must be an absolute path. Notes go in that directory, not in a
+subdirectory of it. Reuse the same path to check persistence after a normal
+close. If you set `CARGO_TARGET_DIR`, run the binary from that directory.
 
-```powershell
-mise run package:windows
-$notaProfile = Join-Path ([System.IO.Path]::GetTempPath()) ('nota-verify-' + [guid]::NewGuid())
-.\dist\Nota-windows-x64\Nota.Windows.exe --data-dir "$notaProfile"
-```
+A second launch of the same profile fails on `profile.lock` and exits. Close
+the first window, or choose another directory. Do not delete `profile.lock`
+to bypass a running session.
 
-Use synthetic Notes and preserve the profile until you have compared its data
-after restart. The [GTK verification procedure](.agents/skills/verify-nota/SKILL.md)
-also isolates configuration and cache directories for UI checks. AppImage
-runtime checks use [the AppImage rehearsal](docs/agents/appimage-rehearsal.md).
+AppImage checks use [the AppImage rehearsal](docs/agents/appimage-rehearsal.md).
+The [verification procedure](.agents/skills/verify-nota/SKILL.md) launches this
+binary for a live window.
 
 ## Verify a change
 
@@ -96,68 +88,31 @@ mise run verify
 mise run doc
 ```
 
-On Linux, `verify` runs formatting, Cargo checks, Clippy, workspace tests, and the
-AppImage directory contract tests. It does not build an AppImage or run the
-ignored GTK display tests.
+`verify` runs formatting, Cargo checks, Clippy, and `cargo test --workspace`.
+The list is the same on Linux, Windows, and macOS. It does not build a package.
 
-On Windows, `verify` checks the portable Rust crates, builds WinUI, and runs
-the C# integration checks against the real Rust DLL. Windows CI also publishes
-the self-contained package. Native UI checks are described in the
-[Windows guide](docs/windows.md#keep-verification-separate-from-personal-notes).
+The [CI workflow](.github/workflows/ci.yml) runs `mise run verify` and then
+`mise run package` on `windows-2025`, `ubuntu-26.04`, and `macos-latest`.
+Each job uploads one artifact named `Nota-Windows`, `Nota-Linux`, or
+`Nota-macOS`.
 
-On Linux with a working GTK display, run:
+`mise run doc` writes API documentation under `target/doc/`. Those files are
+not hand-edited or committed.
 
-```sh
-mise run test:gtk
-mise run test:gtk:fonts
-```
+For a UI change, run the real window with an isolated profile. Check Light and
+Dark Themes, wide and compact widths, the Notes drawer, keyboard focus, and
+the change from side-by-side to stacked Split. Check that a saved notebook
+opens in Preview and a new Note opens in Write. Headless coverage for the
+shell lives in `crates/nota-gui/tests/shell.rs` and runs as part of
+`mise run test`.
 
-These tasks check toolbar editing and bundled font resolution. The reading
-plane layout test also needs a display:
-
-```sh
-mise exec -- cargo test -p nota-desktop --bin nota-desktop --locked gtk_focus_reading_plane_centers_and_shrinks_without_css_errors -- --ignored --test-threads=1
-```
-
-The [CI workflow](.github/workflows/ci.yml) has `check`, `native`, and `windows`
-jobs. The Linux native job uses the gtk4-rs container, installs WebKitGTK,
-and runs workspace and toolbar editing tests under Xvfb. Font resolution and
-the ignored reading plane layout test require the separate commands above.
-The Windows job verifies the
-WinUI build and bindings, then uploads the x64 ZIP as a workflow artifact.
-
-`mise run doc` generates API documentation under `target/doc/`. Linux includes
-all Rust workspace crates; Windows includes `nota-core`, `nota-app`, and
-`nota-ffi`. These generated files are not hand-edited or committed.
-
-For a GTK UI change, inspect the real app in Light and Dark Themes and at
-wide and compact window sizes. Check the Notes drawer, keyboard focus,
-selection, scroll position, and the change from side-by-side to stacked Split.
-Check that a saved notebook opens in Preview and a new Note opens in Write.
-Follow the [native verification procedure](.agents/skills/verify-nota/SKILL.md)
-for isolated profiles, screenshots, and persistence proof. Broadway can expose
-the real GTK app to a browser driver. Source-level contracts and web mockups
-alone do not prove native rendering.
-
-For a Windows UI change, run the real WinUI app with an isolated profile.
-Check native keyboard input, file pickers, WebView2 Preview, Light and Dark
-Themes, scaling, and close/reopen persistence. Follow [the Windows procedure](docs/windows.md#keep-verification-separate-from-personal-notes).
-The GTK Broadway procedure does not verify Windows controls.
-
-For an AppImage or migration change:
-
-```sh
-mise run package:appimage
-```
-
-Complete [the AppImage rehearsal](docs/agents/appimage-rehearsal.md) and record
-which automated and human checks passed. Packaging produces
-`dist/Nota-x86_64.AppImage` from the current sources.
+A passing test does not prove rendered type, focus, or spacing. Inspect the
+window. A package claim needs the artifact from `mise run package`.
 
 ## Preserve the product and data contracts
 
 Read [the architecture map](docs/architecture.md) before moving behavior
-between `nota-core`, `nota-app`, and the platform frontends. Use the domain language in
+between `nota-core`, `nota-app`, and `nota-gui`. Use the domain language in
 [CONTEXT.md](CONTEXT.md) and the design rules in [DESIGN.md](DESIGN.md).
 
 Keep Search and the Note List as the primary discovery tools. Preserve stable
@@ -165,9 +120,9 @@ Note identities, merge-only Backup import, explicit Storage Recovery, and
 legacy format compatibility. Keep Notes local and avoid telemetry, cloud sync,
 remote Note storage, or analytics.
 
-Keep generated AppImages, `build/`, `dist/`, `target/`, local agent settings, and
-editor state out of commits. The tracked `.agents/skills/verify-nota/` procedure
-is maintained repository documentation. Preserve font and icon licenses when
+Keep generated packages, `dist/`, `target/`, local agent settings, and editor
+state out of commits. The tracked `.agents/skills/verify-nota/` procedure is
+maintained repository documentation. Preserve font and icon licenses when
 changing bundled assets.
 
 ## Open a pull request

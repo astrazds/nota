@@ -9,7 +9,7 @@ use gpui_kit::{App, AssetSource, Hsla, Rgba, SharedString, Window, px, rgb};
 
 /// Note Title, Write body, and Preview prose.
 pub const READING_FONT: &str = "Gelasio";
-/// Controls and Preview headings.
+/// Controls. Preview, including its headings, uses `READING_FONT`.
 pub const CONTROL_FONT: &str = "Source Sans 3";
 /// Code and the Split editor.
 pub const CODE_FONT: &str = "Source Code Pro";

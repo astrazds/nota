@@ -10,9 +10,9 @@ Users should not need to think in terms of files, folders, cloud sync, command s
 
 Nota exists to make local note-taking feel dependable and low-friction on the user's own machine. Success means a user can create a Note quickly, stay oriented in a Flat Collection, edit the Writing Surface without chrome getting in the way, preview Markdown when needed, recover accidental deletes, and export/import a local Backup without risking the current collection.
 
-The product has a Linux Relm4/GTK4 window and a Windows WinUI 3 window backed
-by shared Rust application behavior. Native source migration is complete,
-and the browser frontend is no longer part of the source tree. The current
+The product has one GPUI window on Linux, Windows, and macOS, backed by
+shared Rust application behavior. The browser frontend is no longer part of
+the source tree. The current
 version is `2.0.0-alpha.1`; stable release acceptance and retirement of any
 hosted browser build remain separate steps. Backup v1 and desktop-transition
 import remain compatible with browser-era exports. The primary product frame
@@ -47,8 +47,8 @@ Avoid hover-only actions, persistent syntax instruction blocks, permanent diagno
 
 Target WCAG AA for contrast and interaction states. Interactive controls should be discoverable by keyboard, pointer, and touch users, with stable Note Actions rather than hover-only affordances. Light and Dark Themes should be tuned separately for text, borders, selection states, Search Hint readability, and selected Note recognition.
 
-Support reduced-motion-safe interactions, avoid relying on color alone for destructive or selected states, preserve readable wrapping and truncation on compact viewports, and keep confirmations specific enough that users can verify the Note or collection impact before destructive actions. Nota uses GTK accessible roles and names on Linux and native WinUI controls with automation names on Windows. Selecting a Note in the Note List should keep that row in view.
+Support reduced-motion-safe interactions, avoid relying on color alone for destructive or selected states, preserve readable wrapping and truncation on compact viewports, and keep confirmations specific enough that users can verify the Note or collection impact before destructive actions. Icon-only buttons carry a tooltip and an accessible name. Selecting a Note in the Note List should keep that row in view.
 
-These are product requirements, not a claim that either frontend has passed
-a full accessibility audit. The [Windows verification record](docs/windows-verification.md#limits)
-lists the current screen-reader and input-method coverage gaps.
+These are product requirements, not a claim that the shell has passed a full
+accessibility audit. [ADR-0013](docs/adr/0013-gpui-single-frontend.md) records
+the open screen-reader check.

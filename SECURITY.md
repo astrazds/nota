@@ -18,7 +18,7 @@ support covers moving its data into the native app through the
 ## Security boundaries
 
 Notes, snapshots, and exported Backups are local files without application-level
-encryption. Native Preview disables scripts and blocks remote resources.
+encryption. Preview shows raw HTML as text and does not fetch remote images.
 User-activated web and email links pass to the system handler. See
 [PRIVACY.md](PRIVACY.md) for the data and network boundary.
 
@@ -29,9 +29,8 @@ Please report suspected vulnerabilities privately through
 Include the affected version, impact, reproduction steps, and any suggested
 mitigation. Please do not open a public issue for an undisclosed vulnerability.
 
-Include the operating system, package type, and affected frontend. For Linux,
-include the desktop environment; for Windows Preview, include the WebView2
-Runtime version if available. Use a
+Include the operating system and package type. For Linux, include the
+desktop session. Use a
 minimal synthetic Note or export to reproduce the problem. Do not attach your
 live collection, private Backups, or corrupt-payload quarantine files to a
 public report.

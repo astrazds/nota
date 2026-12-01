@@ -9,7 +9,7 @@
 
 <h1 align="center">Nota</h1>
 
-<p align="center">Local-first Markdown notes for Linux and Windows.</p>
+<p align="center">Local-first Markdown notes for Linux, Windows, and macOS.</p>
 
 <p align="center">
   <a href="https://github.com/astrazds/nota/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/astrazds/nota/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -23,26 +23,31 @@ or sync services.
 
 ![Nota on Windows, with Light Theme on the left and Dark Theme on the right](docs/assets/readme/nota-themes.png)
 
-This image combines equal halves of two native Windows captures of the same note.
-[Screenshot details](docs/screenshots.md) describe the capture and composition.
+This image is a Windows capture from 6 October 2026, before the current shell.
+[Screenshot details](docs/screenshots.md) describe the file.
 
-The Linux app uses GTK4 and Relm4. The Windows app uses WinUI 3. Both share the
-Rust note model, Markdown rendering rules, and storage formats.
+Nota is one window, built with GPUI, on Linux, Windows, and macOS. The window
+shares the Rust note model, Markdown rules, and storage formats.
 
 ## Run Nota
 
 The current version is `2.0.0-alpha.1`. This is a native alpha, not a stable
-release. Linux packaging targets an x86_64 AppImage. Windows packaging produces
-an unsigned, self-contained x64 ZIP.
+release. Packages are unsigned.
 
-On Windows, download the `Nota-windows-x64` artifact from a successful
-[CI run](https://github.com/astrazds/nota/actions/workflows/ci.yml).
-Extract the workflow artifact, then extract the app ZIP inside it and run
-`Nota.Windows.exe`. Keep its files together. Preview requires WebView2 Runtime.
-See [the Windows guide](docs/windows.md) for prerequisites and limitations.
+On a successful [CI run](https://github.com/astrazds/nota/actions/workflows/ci.yml),
+download the artifact for the host you want.
+
+| Artifact | File inside it | What you run |
+| --- | --- | --- |
+| `Nota-Windows` | `Nota-windows-x64.zip` | `Nota.exe` |
+| `Nota-Linux` | `Nota-x86_64.AppImage` | `Nota-x86_64.AppImage` |
+| `Nota-macOS` | `Nota-macos-<arch>.zip` | `Nota.app` |
+
+Extract the workflow artifact, then extract the package inside it. Keep the
+extracted files together.
 
 To build from source, install [mise](https://mise.jdx.dev/) and the platform
-dependencies in [Contributing](CONTRIBUTING.md#prerequisites), then run:
+packages in [Contributing](CONTRIBUTING.md#prerequisites), then run:
 
 ```sh
 git clone https://github.com/astrazds/nota.git
@@ -51,41 +56,32 @@ mise install
 mise run dev
 ```
 
-`mise run dev` starts GTK on Linux and WinUI on Windows. Preview and Split are
-included in the normal build. `mise.toml` pins Rust and the Windows .NET SDK.
-Cargo declares Rust 1.95 as the minimum version.
+`mise run dev` starts the `nota` binary. `mise.toml` pins Rust 1.100.1.
+`Cargo.toml` declares Rust 1.100 as the minimum version.
 
-On Linux, install the packaging prerequisites and build an AppImage:
+To package the app for the machine you are on:
 
 ```sh
-mise run package:appimage
-./dist/Nota-x86_64.AppImage
+mise run package
 ```
 
-On Windows, build the self-contained ZIP:
+The package is written under `dist/`.
 
-```powershell
-mise run package:windows
-```
+- Windows writes `dist/Nota-windows-x64.zip`. The folder beside it contains `Nota.exe`.
+- Linux writes `dist/Nota.AppDir`. It also writes `dist/Nota-x86_64.AppImage` when `LINUXDEPLOY` names the linuxdeploy tool.
+- macOS writes `dist/Nota-macos-<arch>.zip`, which holds `Nota.app`.
 
-The Linux packager downloads linuxdeploy tools and bundles fonts and WebKitGTK
-helpers. The Windows output is `dist/Nota-windows-x64.zip`. See
-[the AppImage rehearsal](docs/agents/appimage-rehearsal.md) for package verification.
+See [the AppImage rehearsal](docs/agents/appimage-rehearsal.md) before you treat
+a Linux package as checked.
 
 ## Use your notebook
 
-- Select **New note** or press `Ctrl+N` to start writing.
-- Switch between **Write**, **Preview**, and **Split** in the footer. Split
-  places the editor beside Preview in wide windows and stacks them in compact windows.
-- Open **Notes** to search, filter by Tags, or select a pinned note. `Ctrl+F`
-  opens the drawer and focuses Search. Queries support words, quoted phrases,
-  `title:`, `tag:`, and `is:pinned`.
-- Open **Settings** for Theme and Markdown help. **About Nota** is in the
-  Notes drawer footer and also in Windows Settings.
+- Select **New note** or press `Ctrl+N` to start writing. On macOS the modifier is Command.
+- Switch between **Write**, **Preview**, and **Split** in the footer. Split places the editor beside Preview in wide windows and stacks them in compact windows.
+- Open **Notes** to search, filter by Tags, or select a pinned note. `Ctrl+F` opens the drawer and focuses Search. Queries support words, quoted phrases, `title:`, `tag:`, and `is:pinned`.
+- Open **Settings** for Theme and Markdown syntax. **About Nota** is in the Notes drawer footer.
 - Expand **Recently deleted** in the Notes drawer to restore deleted notes.
-- Open **Notes**, then **Backup**. **Backup / Export** writes active Notes,
-  Recently Deleted, Theme, and Backup Health. **Import / Restore** brings a
-  file back.
+- Open **Notes**, then **Backup**. **Save backup** writes active Notes, Recently Deleted, Theme, and Backup Health. **Restore from backup** brings a file back.
 
 Notes save automatically. Existing collections open in Preview, and new notes
 open in Write. The Notes drawer overlays the page without shifting the reading column.
@@ -96,18 +92,20 @@ confirmation, and recovery.
 
 Linux stores data under `$XDG_DATA_HOME/net.astrazds.Nota`, normally
 `~/.local/share/net.astrazds.Nota`. Windows uses
-`%LOCALAPPDATA%\net.astrazds.Nota` and supports an isolated `--data-dir`.
+`%LOCALAPPDATA%\net.astrazds.Nota`. macOS uses
+`~/Library/Application Support/net.astrazds.Nota`.
+An absolute `--data-dir` selects another profile on every platform.
 Nota does not encrypt its collection or exported files.
 
-Notes Backups merge into an existing collection. Complete-notebook exports
-restore into an empty notebook on either platform. Backup v1 and
-desktop-transition v1 remain compatible with legacy `noter.*` identifiers.
-To migrate from a browser-era build, use a previously exported file. Native
-Nota cannot read browser LocalStorage directly.
+**Save backup** writes one complete notebook. **Restore from backup** merges
+a notes-only file. A complete notebook replaces the destination only when
+that notebook is empty. Backup v1 and desktop-transition v1 remain compatible
+with legacy `noter.*` identifiers. To migrate from a browser-era build, use a
+previously exported file. Nota cannot read browser LocalStorage directly.
 
-Preview blocks scripts, remote images, and network resource loads. Allowed
-links you activate open through the system handler. Read
-[Privacy](PRIVACY.md) for storage and network details, or
+Preview draws Markdown in the window. It shows raw HTML as text and does not
+load remote images. Allowed links you activate open through the system handler.
+Read [Privacy](PRIVACY.md) for storage and network details, or
 [Security](SECURITY.md) to report a vulnerability.
 
 ## Contribute
@@ -117,10 +115,8 @@ mise run setup:rust
 mise run verify
 ```
 
-Windows verification includes the WinUI build and C# checks against the actual
-Rust library. Linux GTK editing and font checks need a display and run separately
-with `mise run test:gtk` and `mise run test:gtk:fonts`.
-
-[Contributing](CONTRIBUTING.md) covers feature checks, packaging, and pull request
-evidence. [Documentation](docs/README.md) links the architecture, design,
-domain reference, and historical decisions. Nota is licensed under [MIT](LICENSE).
+`mise run verify` runs formatting, Cargo checks, Clippy, and the workspace
+tests on Linux, Windows, and macOS. [Contributing](CONTRIBUTING.md) covers
+isolated profiles, packaging, and pull request evidence.
+[Documentation](docs/README.md) links the architecture, design, domain
+reference, and historical decisions. Nota is licensed under [MIT](LICENSE).

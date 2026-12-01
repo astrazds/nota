@@ -1,9 +1,8 @@
 # AppImage as the first native distribution artifact
 
-Status: Active. The original clean-profile transfer gate passed at native source cutover. Repeat the current AppImage rehearsal for packaging or migration changes; stable release and publication remain separate.
+Status: Active for the Linux AppImage. `crates/xtask` builds `dist/Nota-x86_64.AppImage` when `LINUXDEPLOY` is set. The image does not bundle a toolkit runtime. The Meson and WebKit sentences below record the original plan. Repeat [the AppImage rehearsal](../agents/appimage-rehearsal.md) for packaging or migration changes. Stable release and publication remain separate.
 
-This decision covers Linux. [ADR-0012](0012-windows-native-frontend.md) adds
-an unsigned, self-contained x64 ZIP for Windows.
+This decision covers Linux. Windows and macOS packages are described in [ADR-0013](0013-gpui-single-frontend.md).
 
 See [the decision index](README.md) and [current architecture](../architecture.md).
 

@@ -1,6 +1,6 @@
 # One GPUI frontend in Rust
 
-Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 is done. Phases 5 and 6 are open.
+Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 merged in [#32](https://github.com/astrazds/nota/pull/32). Phase 5 merged in [#33](https://github.com/astrazds/nota/pull/33). The guides describe this shell. The phase 6 screen-reader check is still open.
 
 Nota has two frontends: Relm4/GTK4 on Linux and C#/WinUI 3 on Windows. Each
 embeds a webview for Preview. This record proposes one Rust frontend built on
@@ -143,8 +143,9 @@ Web and mobile are out of scope.
 
 The plan was to work on one integration branch and to keep `main` on GTK and
 WinUI until the cutover gate. Andrejs merged phases 1 to 3 early, on
-2026-12-01. `main` now builds only the GPUI app, and it has no packaging
-until phase 5. The last GTK and WinUI source is at commit `9f6834d`.
+2026-12-01. `main` builds only the GPUI app. Phase 5 added packaging in
+[#33](https://github.com/astrazds/nota/pull/33). The last GTK and WinUI source
+is at commit `9f6834d`.
 
 | Phase | Work | Check before the next phase |
 | --- | --- | --- |
@@ -154,7 +155,7 @@ until phase 5. The last GTK and WinUI source is at commit `9f6834d`.
 | 3. Slices | One slice per row of the feature list below. | A headless GPUI test per slice, plus a live run. |
 | 4. Visual system | Palette, bundled fonts, reading measure, Light and Dark. | Screenshots against [DESIGN.md](../../DESIGN.md) in both themes at 560, 760, and wide. |
 | 5. Platforms | CI for three hosts, packaging tasks, one `verify` list. | Each artifact launches on a clean machine or runner. |
-| 6. Cutover | Rewrite the architecture guide, DESIGN.md, CONTEXT.md, and user guide. | Full parity checklist. A screen reader names every control. |
+| 6. Cutover | Rewrite the architecture guide, DESIGN.md, CONTEXT.md, and user guide. | The guides now match the shell. A screen reader has not named every control, so that check is open. |
 
 Phase 3 slices, in order: Preview and Split with `LayoutFrame`; Formatting
 Tools; Search, Tags, and Pinned; Quick Capture and focus; delete, Recently
@@ -179,15 +180,14 @@ Phase 1 is done on the `gpui-frontend` branch. The workspace has two crates
 and builds on Rust 1.100.1. `fmt`, `check`, `clippy`, `test`, and
 `check:no-wasm` pass. The branch has no runnable app until phase 2.
 
-These items wait for a later phase:
+These items were still open at the end of phase 1:
 
-- `check:labels` is removed, because no UI source exists to check
-  [the user guide](../usage.md) against. Phase 6 restores it for `nota-gui`.
-- The AppImage and Windows packaging scripts are removed. Phase 5 writes new
-  ones.
-- `data/net.astrazds.Nota.desktop` still names `nota-desktop`.
-- The guides, DESIGN.md, CONTEXT.md, and the issue templates still describe
-  GTK and WinUI. Phase 6 rewrites them.
+- `check:labels` was removed with the old UI. It was not restored.
+- The AppImage and Windows packaging scripts were removed. Phase 5 wrote
+  `crates/xtask` and `mise run package`.
+- `data/net.astrazds.Nota.desktop` named `nota-desktop`. It now sets `Exec=nota`.
+- The guides, DESIGN.md, CONTEXT.md, and the issue templates described
+  GTK and WinUI. They now describe the GPUI shell.
 
 ### Phase 2 status
 
@@ -311,8 +311,8 @@ Done: Backup.
   `Command::ExportNotebook`. **Restore from backup** asks for a file, reads
   it off the UI thread, and sends `Command::ImportNotebook`. The existing
   confirmation dialog shows the Backup Import Preview.
-- The permanent-delete prompt in `nota-core` and CONTEXT.md use the new
-  names. The user guide still uses the old ones until phase 6.
+- The permanent-delete prompt in `nota-core`, CONTEXT.md, and the user guide
+  use **Save backup** and **Restore from backup**.
 - Headless tests answer the file dialogs through the GPUI test platform.
   They cover the saved file, Backup Health, a cancelled dialog, an
   unreadable file, and a restore into an empty notebook.
@@ -420,14 +420,13 @@ and Dark, in Preview and Split.
   Dialog and Storage Recovery actions keep a visible outline.
 - The Note Title lines up with the body text at every width.
 
-Phase 4 is done, with one recorded difference from DESIGN.md: Preview
-headings use Gelasio, not Source Sans 3. The kit's Markdown style has no
-per-heading font, and a custom heading renderer is not worth its cost for
-this. Phase 6 updates DESIGN.md to match, unless the decision changes.
+Phase 4 is done, with one recorded difference from the earlier design note.
+Preview headings use Gelasio, because the kit's Markdown style has no
+per-heading font. DESIGN.md now says that.
 
 ### Phase 5 status
 
-In progress on the `platforms-packaging` branch.
+Done on `main` in [#33](https://github.com/astrazds/nota/pull/33).
 
 - `crates/xtask` packages the app. `mise run package` builds the release
   binary, runs `nota --version` to check that it starts, and writes the
@@ -449,8 +448,9 @@ Checked on Windows: `mise run verify` passes. `mise run package` wrote a
 new profile and exited cleanly. The packaging tool and the storage crate
 lint clean for the Linux and macOS targets.
 
-Not checked: the Linux AppImage, the macOS bundle, and the macOS CI job have
-never run. Only CI can run them.
+The CI run for `9227d1f` uploaded `Nota-Windows`, `Nota-Linux`, and
+`Nota-macOS`. A person has not opened the Linux AppImage or the macOS bundle
+outside that run.
 
 Open in phase 5:
 
@@ -506,8 +506,8 @@ Findings that change the plan:
 - `gpui-kit` 0.12.0 has an `x11` feature and no `wayland` feature. Wayland
   needs a direct dependency on `gpui-pre-platform` with `wayland`, pinned to
   the same snapshot.
-- The Linux build needs the `libxkbcommon-x11` development package. Add it
-  to CI and to CONTRIBUTING.md.
+- The Linux build needs the `libxkbcommon-x11` development package. CI and
+  CONTRIBUTING.md install it with the rest of the Linux link packages.
 - UI Automation listed no Invoke pattern on the button. Check that Narrator
   can activate buttons before cutover.
 - Plain text drawn in a `div` did not appear in the accessibility tree. Give
@@ -517,5 +517,6 @@ The window drew a heading, emphasis, a task list with checkboxes, a table, a
 fenced code block, and a footnote. The debug executable is 56 MB. A release
 size was not measured.
 
-The repo pins Rust 1.98.1 in `mise.toml` and declares `rust-version = "1.95"`.
-Phase 1 must raise both to 1.100 or later.
+At the time of the spike, `mise.toml` pinned Rust 1.98.1 and `Cargo.toml`
+declared `rust-version = "1.95"`. Phase 1 raised both. `mise.toml` now pins
+1.100.1 and `Cargo.toml` declares 1.100.

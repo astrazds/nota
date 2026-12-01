@@ -1,5 +1,9 @@
 # Native verification skill evidence
 
+This record describes a GTK Broadway run on 2026-09-11. The build command
+below is not in the current tree. Use
+[the current procedure](../../.agents/skills/verify-nota/SKILL.md).
+
 The [verify-nota skill](../../.agents/skills/verify-nota/SKILL.md) was exercised
 on 2026-09-11 against application revision
 `23b5a2b1303d6cc00ec5c9ff4236683c4b33c393`. The publication changes add

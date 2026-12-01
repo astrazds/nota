@@ -1,11 +1,11 @@
 # Relm4 native replacement after 1.0
 
-Status: Implemented. The Native source cutover section below records completion. Earlier temporary-workspace descriptions preserve the migration plan.
+Status: Superseded as the frontend by [ADR-0013](0013-gpui-single-frontend.md). Format compatibility remains. The Linux GTK decision below is historical.
 
-[ADR-0012](0012-windows-native-frontend.md) later added WinUI on Windows and
-moved application state, persistence, recovery, and Preview HTML into
-`nota-app`. The Linux GTK decision remains active. The original cutover
-description below records the workspace at that time.
+[ADR-0012](0012-windows-native-frontend.md) later added a Windows frontend and
+moved application state, persistence, and recovery into `nota-app`.
+ADR-0013 then replaced both frontends with one GPUI shell. The original
+cutover description below records the workspace at that time.
 
 See [the decision index](README.md) and [current architecture](../architecture.md).
 

@@ -2,8 +2,8 @@
 
 Effective date: 2026-10-06
 
-Nota is a local-first Markdown note app. The native Linux and Windows apps store Notes on
-the device. This policy also covers legacy browser builds.
+Nota is a local-first Markdown note app. The app on Linux, Windows, and macOS
+stores Notes on the device. This policy also covers legacy browser builds.
 
 ## Data collection
 
@@ -21,20 +21,17 @@ valid snapshot, and any corrupt-payload quarantine files share that directory.
 These are local JSON files. Nota does not encrypt them or exported Backups.
 
 The Windows app uses `%LOCALAPPDATA%\net.astrazds.Nota` for the same files.
-An explicit Windows `--data-dir` argument selects a different local profile.
-Both frontends also use a local `profile.lock` to prevent concurrent writers.
-Windows Preview stores WebView2 browser data under `preview-cache/` inside
-the selected profile. The WebView2 Runtime installation is separate.
-Microsoft's runtime installation and update services have their own network
-behavior.
+The macOS app uses `~/Library/Application Support/net.astrazds.Nota`.
+An absolute `--data-dir` argument selects a different local profile on every
+platform. Each session uses a local `profile.lock` to prevent concurrent writers.
 
 Legacy browser builds store Notes in LocalStorage under `nota-*` keys in that
 browser profile, with a fallback read of legacy `noter-*` keys.
 
 ## Backup and export
 
-**Backup / Export** writes a JSON file the user chooses. The file contains
-active Notes, Recently Deleted, Theme, and Backup Health. **Import / Restore**
+**Save backup** writes a JSON file the user chooses. The file contains
+active Notes, Recently Deleted, Theme, and Backup Health. **Restore from backup**
 reads a file the user chose. A complete file replaces the notebook only when
 that notebook is empty. Older notes-only Backup files still merge. Browser-era
 desktop-transition files remain compatible.
@@ -51,7 +48,8 @@ network to load its static app files. Note operations remain in the browser,
 and neither app loads remote fonts, remote scripts, or analytics pixels into
 the Note workflow.
 
-Native Preview blocks scripts, remote images, and network resource loads.
+Preview draws Markdown in the window. It shows raw HTML as text and does not
+fetch remote images.
 When you activate an allowed HTTP, HTTPS, or email link, Nota passes it to the
 system handler. The browser or email application then handles that link and
 may make network requests.

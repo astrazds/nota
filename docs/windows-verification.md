@@ -1,5 +1,9 @@
 # Windows port verification
 
+This record describes the removed WinUI app on 30 September 2026. The commands
+below are not in the current tree. Use [Contributing](../CONTRIBUTING.md) to
+build and run the GPUI app.
+
 Verified on 30 September 2026 with Windows 11 x64 at 150% display scaling.
 Linux checks used Ubuntu 26.04 under WSL, with GTK tests on Xvfb.
 

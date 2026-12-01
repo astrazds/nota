@@ -1,5 +1,5 @@
 name: Bug
-description: A defect in the Linux GTK app or the Windows WinUI app.
+description: A defect in Nota.
 labels:
   - bug
 body:
@@ -15,13 +15,13 @@ body:
     validations:
       required: true
   - type: dropdown
-    id: frontend
+    id: platform
     attributes:
-      label: Frontend
+      label: Platform
       options:
-        - Linux GTK
-        - Windows WinUI
-        - Both
+        - Linux
+        - Windows
+        - macOS
     validations:
       required: true
   - type: input
@@ -35,6 +35,6 @@ body:
     id: steps
     attributes:
       label: Steps
-      description: Reproduce it with a synthetic Note. Include the operating system. On Windows Preview, include the WebView2 Runtime version.
+      description: Reproduce it with a synthetic Note. Include the operating system and the package or commit you ran.
     validations:
       required: true

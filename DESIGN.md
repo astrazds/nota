@@ -1,143 +1,156 @@
 # Nota design system
 
-Nota uses a compact Note List, a clear Writing Surface, warm functional accents,
-and paper-neutral dialogs. Linux uses GTK and Windows uses WinUI 3. Preview is
-an embedded, read-only view of the same Note, using WebKitGTK on Linux and
-WebView2 on Windows.
+Nota uses a compact Note List, a clear Writing Surface, warm functional
+accents, and paper-neutral panels. One shell built on GPUI draws the same
+interface on Windows, Linux, and macOS. Preview is a read-only view of the
+same Note, drawn by the same toolkit as the editor.
 
 ## Sources of truth
 
-Keep design intent here and exact implementation values in their owners:
+Keep design intent here and exact values in their owners:
 
 | Concern | Owner |
 | --- | --- |
-| GTK palette, controls, focus, and Light and Dark Themes | [nota.css](crates/nota-desktop/resources/nota.css) |
-| GTK window composition and widget behavior | [workspace.rs](crates/nota-desktop/src/ui/workspace.rs) |
-| GTK layout dimensions | [visual_contract.rs](crates/nota-desktop/src/visual_contract.rs) |
-| Centered GTK reading column | [writing_plane.rs](crates/nota-desktop/src/ui/writing_plane.rs) and [workspace.rs](crates/nota-desktop/src/ui/workspace.rs) |
-| Preview HTML, typography, and content policy | [preview.rs](crates/nota-app/src/preview.rs) |
-| Windows composition and native input | [MainWindow.xaml](windows/Nota.Windows/MainWindow.xaml) and [MainWindow.xaml.cs](windows/Nota.Windows/MainWindow.xaml.cs) |
-| Windows palette and control styles | [App.xaml](windows/Nota.Windows/App.xaml) |
-| GTK product dialogs | [dialogs.rs](crates/nota-desktop/src/ui/dialogs.rs) |
-| Windows product dialogs | [MainWindow.Dialogs.cs](windows/Nota.Windows/MainWindow.Dialogs.cs) |
-| Bundled fonts | [fonts.rs](crates/nota-desktop/src/fonts.rs) and [assets/fonts](assets/fonts) |
+| Light and Dark palettes, font families, and control icons | [theme.rs](crates/nota-gui/src/theme.rs) |
+| Width decisions: stacking, insets, title and body sizes | [layout.rs](crates/nota-core/src/layout.rs) |
+| Window composition, top bar, focus, and shortcuts | [shell.rs](crates/nota-gui/src/shell.rs) |
+| Notes drawer and Recently Deleted | [drawer.rs](crates/nota-gui/src/shell/drawer.rs) |
+| Title, metadata, formatting buttons, panes, reading measure, and footer | [editor.rs](crates/nota-gui/src/shell/editor.rs) |
+| Confirmations, panels, Storage Recovery, and notifications | [dialog.rs](crates/nota-gui/src/shell/dialog.rs) |
+| Confirmation and list wording | [product.rs](crates/nota-core/src/product.rs) and the `Frame` from `nota-app` |
+| Bundled fonts and icons | [assets/fonts](assets/fonts) and [assets/icons/ui](assets/icons/ui) |
 
-Browser-era Tailwind utilities and copied token tables are not native styling
-APIs. Change the source owner and inspect its rendered result.
+Change the owner and inspect the rendered result. Do not copy token tables
+into this guide.
 
 ## Color
 
-Use Warm Capture Yellow for primary actions. Use the softer signal color for
-selection, active View Mode controls, and focus. Light Theme uses warm paper
-surfaces; Dark Theme has its own palette. Preserve visible borders and readable
-text in each theme rather than deriving one by inversion.
+Use Warm Capture Yellow for the primary action. **New note** is the one
+primary button. Use the softer signal color for focus rings, and the selected
+color for selection, hover, and the active View Mode control.
 
-The `.nota-root` and `.nota-root.nota-dark` variables in `nota.css` define the
-GTK palette. Windows defines theme brushes in `App.xaml` and applies the
-native titlebar colors in `MainWindow.xaml.cs`. Use the existing roles before
-introducing another color.
-Reserve red for destructive actions and errors, and green for success feedback.
-Selected Notes must also have a visible border or other non-color cue.
+Light Theme uses warm paper surfaces. Dark Theme has its own palette and is
+not an inversion. Preserve visible borders and readable text in each theme.
+
+The `LIGHT` and `DARK` palettes in `theme.rs` define every role. `theme::apply`
+writes them into the toolkit theme. Use an existing role before you add a
+color.
+
+Reserve red for destructive actions and errors, and green for success
+feedback. A selected Note must also have a cue that is not color alone.
 
 ## Typography and reading measure
 
-Use bundled Gelasio for the Note Title, Write body, and Preview prose. Use
-Source Sans 3 for app controls and Preview headings. Split uses Source Code
-Pro for the Markdown editor; Preview code uses the same monospace family.
-Write remains a plain Markdown editor even though it uses a reading font.
+Use bundled Gelasio for the Note Title, the Write body, and Preview prose and
+headings. Use Source Sans 3 for controls. Split uses Source Code Pro for the
+Markdown editor, and Preview code uses the same family. Write stays a plain
+Markdown editor even though it uses a reading font.
 
-Both frontends load bundled TrueType fonts for native controls. The shared
-Preview document embeds WOFF2 fonts without network requests. Preserve the
-upstream font licenses in both distribution formats. See the
-[font sources](assets/fonts/SOURCES.md) for the exact files and origins.
+`theme.rs` embeds the TrueType files in the binary and registers them at
+startup. Nota loads no font from the system or the network for these roles.
+Preserve the upstream font licenses in every package. See the
+[font sources](assets/fonts/SOURCES.md) for the files and origins.
 
-Center the reading column while keeping its text left-aligned. The GTK
-`WritingPlane` and Windows XAML cap the Write and Preview body measure at
-600 logical pixels, with surrounding insets owned by the native layout.
-GTK does not support CSS `max-width`, so `WritingPlane` enforces the widget
-allocation. Avoid adding the outer inset again inside Preview HTML.
-Split expands the body area across the available window width. The Note
-Title, metadata, and formatting tools keep their centered column.
+Center the reading column and keep its text left-aligned. `READING_MEASURE` in
+`editor.rs` caps the title, metadata, formatting buttons, and the Write and
+Preview body at 600 logical pixels. Split expands the body area across the
+window. The title, metadata, and formatting buttons keep their centered
+column.
+
+`LayoutFrame` sets the title and body sizes and the insets for each width.
+Preview text is 18 pixels alone, and 15 or 14 pixels in Split, with a 1.9
+line height.
 
 Use size and weight to establish hierarchy. Keep utility labels secondary to
-the Note and avoid decorative letter spacing or a monospace product identity.
+the Note. Avoid decorative letter spacing and a monospace product identity.
 
 ## Layout and controls
 
-The **Notes** control opens an overlay drawer without shifting the reading
-column. The drawer covers the full content width in compact windows. The
-editor is unavailable until the drawer closes. Selecting a Note closes it.
-Split divides the body area equally in wide windows and stacks the editor
-above Preview in compact windows.
+The top bar holds **Notes**, **New note**, the Nota wordmark, and
+**Settings**. **Notes** opens an overlay drawer that does not shift the
+reading column. The drawer is 320 pixels wide and covers the full width in a
+compact window. The editor is unavailable until the drawer closes. Selecting
+a Note closes it.
 
-Keep View Mode controls in one stable editor footer. Split uses one footer
-across both panes. The sidebar footer holds Backup controls. Exact dimensions
-belong in GTK's `NATIVE_VISUAL_CONTRACT` and the Windows XAML and layout code,
-not in duplicate prose token tables.
+Keep the View Mode controls in one footer. Split uses one footer across both
+panes. The footer shows the word count on the left, **Write**, **Preview**,
+and **Split** in the middle, and the Save Status on the right. Split divides
+the body area equally in a wide window and stacks the editor above Preview at
+560 logical pixels or less.
 
-Formatting controls sit between Note Metadata and the Markdown body. They
-appear only when writing is available. Preserve native selection and undo history
-when a formatting action changes text.
+Controls are quiet. Buttons have no border until they are hovered, selected,
+or focused. Icon-only buttons carry a tooltip and an accessible name:
+**Settings**, the eight formatting buttons, the trash button, and the pin
+button. Actions in a panel or confirmation keep a visible outline.
 
-Tags appear as links below the Note Title. Selecting a Tag opens Notes with
-that filter. The drawer shows the active Tag filter beside **All notes** and
-**Pinned**. GTK also exposes each Note's Tags in its row actions menu.
-Keep existing row widgets when identities are unchanged so updates preserve
-focus and scroll position. GTK edits comma-separated Tags inline and offers
-suggestions and collection-wide cleanup. Windows edits Tags in a dialog.
+The formatting buttons sit between the Note Metadata and the Markdown body.
+They appear only when the Writing Surface is visible. A formatting action
+keeps the selection, the caret, and the undo history.
 
-GTK's Search Hint appears temporarily below Search. Global Notifications provide
-short-lived save, Backup, import, and error feedback without adding permanent
-header chrome. Windows keeps error notifications visible until dismissed.
-Storage Recovery is an explicit app state with named actions. GTK shows it
-inside the workspace; Windows uses a dialog while the workspace is disabled.
+Tags draw as links below the Note Title. Selecting a Tag opens **Notes** with
+that filter. The drawer shows **All notes**, **Pinned**, and a
+**Clear … filter** button for the active Tag. **Edit tags** turns the Tags
+into one comma-separated field with a suggestion button and **Done**.
+
+A Global Notification gives short-lived save, Backup, restore, and error
+feedback at the top right, without permanent header chrome. It leaves after
+three seconds or on **Dismiss**.
+
+Storage Recovery is an explicit app state with named actions. It draws as a
+panel over the blocked window and has no dismiss.
 
 ### Recently Deleted
 
-Keep Recently Deleted below the active Note List, separated by space and a
-top border. Its header shows the deleted count and expands the recovery
-rows. Both frontends start with the section collapsed.
+Keep Recently Deleted below the active Note List, separated by a top border.
+Its button shows the deleted count and expands the recovery rows. The section
+starts collapsed.
 
-Place **Restore** and **Delete** beside each deleted Note. Put **Clear All**
-below the rows on GTK and **Clear all** below them on Windows. Restore is
-neutral; destructive actions use the theme's red. Preserve these distinctions
-in both themes.
+Place **Restore** and **Delete** beside each deleted Note, and **Clear All**
+below the rows. **Restore** is neutral. **Delete** and **Clear All** use the
+theme's red. Preserve these distinctions in both themes.
 
-The header remains visible when Recently Deleted is empty. The clear action
-appears only when it contains Notes. The section remains part of the drawer's
-scroll content rather than a separate navigation destination. Exact values belong
-to the `.nota-deleted-*` rules in `nota.css` for GTK and to `MainWindow.xaml`
-and `ReconcileDeleted` in `MainWindow.xaml.cs` for Windows.
+The button stays visible when Recently Deleted is empty. **Clear All** appears
+only when the section has Notes. The section is part of the drawer's scroll
+content and is not a separate destination.
 
-## Dialogs and accessibility
+## Panels and accessibility
 
-GTK uses paper product windows for About, Markdown help, deletion, Clear All,
-and Backup Import Preview. Windows uses themed WinUI `ContentDialog` controls.
-Keep a clear title, readable body, and compact action row. Use GTK accessible
-roles and names and WinUI automation names. Cancel is the default focus for destructive
-confirmations. Escape and closing a dialog must return the user to the app.
+**Backup**, **Settings**, **About Nota**, confirmations, and Storage Recovery
+share one panel frame: a paper surface, a border, a semibold title, a readable
+body, and a compact action row. The frame is 420 pixels wide and never wider
+than the window.
 
-Use visible native focus states. GTK-owned titlebar nodes need styling alongside
-the application widgets. Test with keyboard navigation and pointer input in
-both themes. Keep Note actions discoverable without hover.
+A panel covers the window, keeps Tab inside itself, and closes on Escape.
+Closing returns focus to the control that opened it. A destructive
+confirmation starts with focus on **Cancel**. The other panels start on
+**Close**. Storage Recovery starts on the safest available action and ignores
+Escape.
+
+Give every control an accessible name. A Global Notification is a live
+region, so assistive technology announces it. Use visible focus rings. Test
+with the keyboard and the pointer in both themes. Keep Note Actions
+discoverable without hover.
+
+Known gaps:
+
+- The selected Note row is marked by its background color alone.
+- A selected button does not report its selected state to assistive
+  technology.
+- A panel does not report a dialog role.
+- Nobody has tested the interface with Narrator, Orca, or VoiceOver.
 
 ## Visual verification
 
-Inspect the affected native frontend after changing its layout or styling. Check wide and
+Inspect the running app after you change layout or styling. Check wide and
 compact sizes, Light and Dark Themes, empty and populated collections, and
-Write, Preview, and Split. Include long titles, multiple Tags, Search matches,
-and dialogs when those areas change.
+Write, Preview, and Split. Include long titles, several Tags, Search matches,
+and panels when those areas change.
 
-Source-level visual contracts protect declared dimensions and relationships.
-They do not prove rendered typography, focus, wrapping, or spacing. Use the
-real AppImage for packaging claims. Browser automation can display GTK through
-Broadway, but a web mockup does not verify native GTK styling.
-For WinUI, inspect the Windows app at the target display scaling and use its
-native keyboard input and file pickers. A GTK run cannot establish Windows
-layout, and passing C# binding tests does not establish rendered UI behavior.
+The headless shell tests check structure, focus, and the theme colors. They do
+not load fonts or draw pixels, so they do not prove rendered typography,
+wrapping, or spacing. Use the packaged app for packaging claims, and a run on
+each operating system for claims about that system.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#verify-a-change) for commands and
-[the brand toolkit](docs/brand-toolkit.md) for screenshot and external copy rules.
-The [Recently Deleted verification record](docs/recently-deleted-verification.md)
-records the earlier section layout and the recovery paths exercised at that time.
-Use current captures to assess the drawer and collapsible section.
+[the brand toolkit](docs/brand-toolkit.md) for screenshot and external copy
+rules.

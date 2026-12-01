@@ -10,12 +10,12 @@ Users should not need to think in terms of files, folders, cloud sync, command s
 
 Nota exists to make local note-taking feel dependable and low-friction on the user's own machine. Success means a user can create a Note quickly, stay oriented in a Flat Collection, edit the Writing Surface without chrome getting in the way, preview Markdown when needed, recover accidental deletes, and export/import a local Backup without risking the current collection.
 
-The product has a Linux Relm4/GTK4 window and a Windows WinUI 3 window backed
-by shared Rust application behavior. Native source migration is complete,
-and the browser frontend is no longer part of the source tree. The current
-version is `2.0.0-alpha.1`; stable release acceptance and retirement of any
-hosted browser build remain separate steps. Backup v1 and desktop-transition
-import remain compatible with browser-era exports. The primary product frame
+The product is one Rust app for Windows, Linux, and macOS, with one interface
+built on GPUI. The browser, GTK, and WinUI frontends are no longer part of the
+source tree. The current version is `2.0.0-alpha.1`. Stable release
+acceptance and retirement of any hosted browser build remain separate steps.
+Backup v1 and desktop-transition import remain compatible with browser-era
+exports. The primary product frame
 is a Markdown Note App. Markdown powers the content, but the main product
 experience is creating, recognising, finding, organising, and preserving Notes.
 
@@ -47,8 +47,8 @@ Avoid hover-only actions, persistent syntax instruction blocks, permanent diagno
 
 Target WCAG AA for contrast and interaction states. Interactive controls should be discoverable by keyboard, pointer, and touch users, with stable Note Actions rather than hover-only affordances. Light and Dark Themes should be tuned separately for text, borders, selection states, Search Hint readability, and selected Note recognition.
 
-Support reduced-motion-safe interactions, avoid relying on color alone for destructive or selected states, preserve readable wrapping and truncation on compact viewports, and keep confirmations specific enough that users can verify the Note or collection impact before destructive actions. Nota uses GTK accessible roles and names on Linux and native WinUI controls with automation names on Windows. Selecting a Note in the Note List should keep that row in view.
+Support reduced-motion-safe interactions, avoid relying on color alone for destructive or selected states, preserve readable wrapping and truncation on compact viewports, and keep confirmations specific enough that users can verify the Note or collection impact before destructive actions. Every control carries an accessible name. Selecting a Note in the Note List should keep that row in view.
 
-These are product requirements, not a claim that either frontend has passed
-a full accessibility audit. The [Windows verification record](docs/windows-verification.md#limits)
-lists the current screen-reader and input-method coverage gaps.
+These are product requirements, not a claim that the app has passed a full
+accessibility audit. [DESIGN.md](DESIGN.md#panels-and-accessibility) lists the
+known gaps, including untested screen readers.

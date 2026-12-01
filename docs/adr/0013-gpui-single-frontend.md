@@ -1,6 +1,6 @@
 # One GPUI frontend in Rust
 
-Status: Accepted. Phases 1 to 3 merged to `main` on 2026-12-01 in [#31](https://github.com/astrazds/nota/pull/31). Phase 4 is done. Phases 5 and 6 are open.
+Status: Accepted and implemented. Phases 1 to 5 are on `main` ([#31](https://github.com/astrazds/nota/pull/31) to [#34](https://github.com/astrazds/nota/pull/34)). Phase 6 rewrote the guides. Real code signing, screen-reader checks, and runs on Linux and macOS desktops are open.
 
 Nota has two frontends: Relm4/GTK4 on Linux and C#/WinUI 3 on Windows. Each
 embeds a webview for Preview. This record proposes one Rust frontend built on
@@ -465,8 +465,9 @@ Done after that:
 
 Checked on Windows: two headless tests cover the stored size. The packaged
 executable shows the Nota icon, opens at a stored 900 by 640, and stores the
-same size on close. The macOS icon and signature steps lint clean for the
-macOS target but have not run.
+same size on close. The macOS icon and signature steps ran in CI on
+[#34](https://github.com/astrazds/nota/pull/34), and the job passed. Nobody
+has opened that bundle to look at the icon.
 
 Open in phase 5:
 
@@ -474,6 +475,77 @@ Open in phase 5:
   notarized. Windows and macOS warn on first launch. Signing needs a Windows
   code-signing certificate and an Apple Developer ID.
 - Nobody has launched the AppImage or the macOS app on a real desktop.
+
+### Phase 6 status
+
+Done: the guides describe the GPUI app.
+
+- Rewritten: the README, CONTRIBUTING.md, DESIGN.md, the
+  [architecture guide](../architecture.md), the [user guide](../usage.md),
+  the documentation index, the theme screenshot and its page, and the
+  `verify-nota` skill with its feature recipes.
+- Updated in place: CONTEXT.md, PRODUCT.md, PRIVACY.md, SECURITY.md, the
+  brand toolkit, the font sources, the agent domain guide, the ADR index, and
+  the issue templates. The templates now ask for the operating system and no
+  longer ask for a frontend.
+- Removed: the Windows guide, the AppImage rehearsal, and the three dated
+  verification records for GTK and WinUI, with their images. They describe
+  frontends that are gone. They remain in the Git history.
+- DESIGN.md now says that Preview headings use Gelasio. That settles the
+  difference recorded under phase 4.
+
+The parity checklist compares the app with the feature list of the last GTK
+and WinUI release. "Test" means a headless test in
+`crates/nota-gui/tests/shell.rs`. "Live" means a run of the real app on
+Windows. "Partly" means the live run showed the surface and did not
+exercise every action. No row has a live run on Linux or macOS.
+
+| Feature | Test | Live |
+| --- | --- | --- |
+| A release-format profile opens | Yes | Yes |
+| Write, autosave, and the close-time flush | Yes | Yes |
+| Preview and Split, with stacking at 560 | Yes | Yes |
+| Raw HTML as text and the link policy | Yes | No |
+| Formatting Tools as one undo step | Yes | Partly |
+| Search, Tag and Pinned filters | Yes | Partly |
+| Tag editing with a suggestion, and pin | Yes | No |
+| Tag cleanup | No | No |
+| Quick Capture, shortcuts, and focus return | Yes | Partly |
+| Delete, Recently Deleted, and Clear All | Yes | Partly |
+| Save backup and Restore from backup | Yes | Partly. The file dialogs were not opened. |
+| Storage Recovery, all three actions | Yes | Partly. The panel showed, and closing left the corrupt file unchanged. |
+| Settings, Theme, and Markdown syntax | Yes | Yes |
+| About Nota | Yes | No |
+| Global Notification | Yes | No |
+| Palette and fonts in Light and Dark | Colors and family names | Yes |
+| Window size is remembered | Yes | Yes |
+| Package starts | `nota --version` in CI on three hosts | Windows ZIP only |
+
+Differences from the last GTK and WinUI release that stay:
+
+- The Note List shows a match snippet as plain text. GTK highlighted the
+  match.
+- Search runs on every keystroke. GTK waited 200 milliseconds.
+- There is no Search Hint.
+- There is no Note actions menu. Pin, **Edit tags**, and delete are buttons
+  below the Note Title, and the Note List rows have no menu.
+- Strikethrough and Insert table are formatting buttons, not menu items.
+- Backup has two actions with new names: **Save backup** and
+  **Restore from backup**.
+- A second launch on the same profile exits with a message. GTK activated the
+  running window.
+- Linux has no single-instance activation and no D-Bus name.
+
+Open in phase 6:
+
+- No screen reader has named the controls. The gate asked for that. Every
+  control has an accessible name in code, a selected button does not report
+  its state, and a panel has no dialog role.
+- No input method was tried. The spike showed that the editor draws Japanese
+  text and did not test composing.
+- The selected Note row is marked by color alone, which DESIGN.md does not
+  allow.
+- The interface was never run on a Linux or macOS desktop.
 
 ## Risks
 

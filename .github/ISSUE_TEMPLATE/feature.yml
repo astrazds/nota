@@ -22,14 +22,15 @@ body:
     validations:
       required: true
   - type: dropdown
-    id: frontend
+    id: system
     attributes:
-      label: Frontend
-      description: Where the change belongs.
+      label: Operating system
+      description: Where the change applies.
       options:
-        - Linux GTK
-        - Windows WinUI
-        - Shared
+        - All
+        - Windows
+        - Linux
+        - macOS
         - Not sure
     validations:
       required: true

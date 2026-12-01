@@ -1,11 +1,9 @@
 # Bundled font sources
 
-Nota bundles Gelasio for reading, Source Sans 3 for interface text and headings,
-and Source Code Pro for code. The shared preview embeds the WOFF2 files as data
-URLs, so GTK and WinUI use identical font bytes without network access. GTK
-and WinUI native controls load the bundled TrueType files. GTK's Fontconfig
-backend does not resolve the bundled WOFF2 faces, so those files are reserved
-for the shared web preview.
+Nota bundles Gelasio for reading, Source Sans 3 for interface text, and
+Source Code Pro for code. `crates/nota-gui/src/theme.rs` embeds the TrueType
+files in the binary and registers them at startup, so every platform draws
+identical font bytes without network access.
 
 ## Gelasio
 
@@ -16,7 +14,6 @@ The font family name is `Gelasio`.
 | Local files | Upstream directory |
 | --- | --- |
 | `Gelasio-Regular.ttf`, `Gelasio-Italic.ttf`, `Gelasio-Bold.ttf`, `Gelasio-BoldItalic.ttf` | `fonts/ttf/` |
-| `Gelasio-Regular.woff2`, `Gelasio-Italic.woff2`, `Gelasio-Bold.woff2`, `Gelasio-BoldItalic.woff2` | `fonts/webfonts/` |
 
 `Gelasio-OFL.txt` is the unchanged upstream `OFL.txt`. It contains the copyright
 notice and SIL Open Font License 1.1. Keep this license with redistributed fonts.
@@ -33,7 +30,5 @@ The unmodified TrueType fonts come from Adobe:
   [Source Code Pro commit 803b7e2](https://github.com/adobe-fonts/source-code-pro/tree/803b7e23ec97ae58b6232ea76519a76d428ba268/TTF).
   Its license is in `SourceCodePro-LICENSE.md`.
 
-The existing `source-sans-3-latin-wght-{normal,italic}.woff2` and
-`source-code-pro-latin-wght-{normal,italic}.woff2` files provide the variable
-webfont faces. Both families use the SIL Open Font License 1.1. Keep their
-licenses with redistributed fonts.
+Both families use the SIL Open Font License 1.1. Keep their licenses with
+redistributed fonts.

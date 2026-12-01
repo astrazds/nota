@@ -1,6 +1,6 @@
 # Relm4 native replacement after 1.0
 
-Status: Implemented. The Native source cutover section below records completion. Earlier temporary-workspace descriptions preserve the migration plan.
+Status: Implemented. The Native source cutover section below records completion. Earlier temporary-workspace descriptions preserve the migration plan. The GTK frontend was removed by [ADR-0013](0013-gpui-single-frontend.md). The storage and format decisions stay.
 
 [ADR-0012](0012-windows-native-frontend.md) later added WinUI on Windows and
 moved application state, persistence, recovery, and Preview HTML into

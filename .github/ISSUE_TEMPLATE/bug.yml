@@ -1,12 +1,12 @@
 name: Bug
-description: A defect in the Linux GTK app or the Windows WinUI app.
+description: A defect in the Nota app.
 labels:
   - bug
 body:
   - type: markdown
     attributes:
       value: |
-        Report a defect in the native app. For a security vulnerability, open a [private advisory](https://github.com/astrazds/nota/security/advisories/new). Do not attach a live notebook, a private Backup, or quarantine files.
+        Report a defect in the app. For a security vulnerability, open a [private advisory](https://github.com/astrazds/nota/security/advisories/new). Do not attach a live notebook, a private Backup, or quarantine files.
   - type: textarea
     id: what-happened
     attributes:
@@ -15,13 +15,14 @@ body:
     validations:
       required: true
   - type: dropdown
-    id: frontend
+    id: system
     attributes:
-      label: Frontend
+      label: Operating system
       options:
-        - Linux GTK
-        - Windows WinUI
-        - Both
+        - Windows
+        - Linux
+        - macOS
+        - More than one
     validations:
       required: true
   - type: input
@@ -35,6 +36,6 @@ body:
     id: steps
     attributes:
       label: Steps
-      description: Reproduce it with a synthetic Note. Include the operating system. On Windows Preview, include the WebView2 Runtime version.
+      description: Reproduce it with a synthetic Note. Include the operating system version. On Linux, include the desktop environment and whether the session is Wayland or X11.
     validations:
       required: true

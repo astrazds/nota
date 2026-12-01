@@ -21,13 +21,13 @@ Historical concept artifacts:
 
 Current product frame:
 
-- The native app uses a centered reading column, Gelasio titles and prose, a thin formatting toolbar, and a stable editor footer. **Notes** opens an overlay drawer without moving the reading column.
+- The app uses a centered reading column, Gelasio titles and prose, a thin formatting toolbar, and a stable editor footer. **Notes** opens an overlay drawer without moving the reading column.
 - Recently Deleted has a collapsible header with a deleted count below the active Note List. Follow [the section design](../DESIGN.md#recently-deleted) in both themes.
-- GTK paper product windows cover About, Markdown help, Delete Confirmation, Clear All, and Backup Import Preview. Windows uses themed WinUI ContentDialogs for these actions. Keep screenshots faithful to the platform being described.
-- Product screenshots use the native Relm4/GTK4 or WinUI 3 window. Identify the platform when it matters. Use legacy browser screenshots only when migration history or a hosted browser app is the subject.
+- Paper panels cover About Nota, Settings, Backup, Delete Confirmation, Clear All, and Backup Import Preview. Keep screenshots faithful to the running app.
+- Product screenshots use the real app window. Name the operating system when it matters. Use legacy browser, GTK, or WinUI screenshots only when migration history is the subject.
 
 The concept images record earlier exploration. They do not override the
-current native layout or [design system](../DESIGN.md).
+current layout or [design system](../DESIGN.md).
 
 ## Brand Promise
 
@@ -80,12 +80,10 @@ Use the visible control labels when writing instructions:
 
 - "New note" in the top bar and empty Writing Surface.
 - "Restore" beside a Recently Deleted Note.
-- "Move" in the GTK deletion confirmation and "Move note" on Windows.
-- "Backup / Export" and "Import / Restore" in the drawer's Backup menu.
+- "Move" in the deletion confirmation.
+- "Save backup" and "Restore from backup" in the Backup panel.
 
-Windows appends an ellipsis to those two actions because each one opens a
-file picker. Use the visible action label in instructions.
-The [user guide](usage.md) records other platform differences.
+The [user guide](usage.md) names the other controls.
 
 Avoid:
 
@@ -156,25 +154,23 @@ Nota has two color strategies:
 1. **Restrained product UI**: tinted neutrals plus Warm Capture Yellow at low coverage.
 2. **Committed brand moments**: Warm Capture Yellow can carry larger areas in README, website, launch, or screenshot compositions.
 
-Use the GTK palette roles defined in
-[`nota.css`](../crates/nota-desktop/resources/nota.css) and the Windows brushes
-in [`App.xaml`](../windows/Nota.Windows/App.xaml). GTK and WebKitGTK
-have different CSS capabilities, so verify each renderer before using a new
-color function. Keep exact values in the implementation instead of copying
-another token table into this guide.
+Use the palette roles defined in
+[`theme.rs`](../crates/nota-gui/src/theme.rs). Keep exact values in the
+implementation instead of copying another token table into this guide.
 
 ### Core roles
 
-| Role | GTK token | Use |
+| Role | Field in `theme.rs` | Use |
 | --- | --- | --- |
-| Warm Capture Yellow | `--capture` | primary actions and brand moments |
-| Selection signal | `--signal`, `--selected` | active controls and selected Notes |
-| Paper and desk surfaces | `--frame`, `--surface`, `--sidebar` | separately tuned Light and Dark Themes |
-| Borders | `--border`, `--border-strong` | boundaries between controls and panes |
-| Reading text | `--graphite` | primary text |
-| Secondary text | `--muted`, `--subtle` | metadata and utility copy |
-| Recovery Red | destructive and error selectors | destructive actions and errors |
-| Saved Emerald | success selectors | success feedback |
+| Warm Capture Yellow | `CAPTURE` | primary actions and brand moments |
+| Selection and focus | `selected`, `signal` | active controls, selected Notes, and focus rings |
+| Paper and desk surfaces | `surface`, `sidebar` | separately tuned Light and Dark Themes |
+| Borders | `border`, `border_strong` | boundaries between controls and panes |
+| Reading text | `ink` | primary text |
+| Secondary text | `muted` | metadata and utility copy |
+| Tags and links | `link` | Tags and Preview links |
+| Recovery Red | `danger` | destructive actions and errors |
+| Saved Emerald | `success` | success feedback |
 
 ### Color Rules
 
@@ -189,13 +185,11 @@ another token table into this guide.
 
 Nota's product typography is already decided:
 
-- Note Titles, Write body, and Preview prose: Gelasio.
-- UI controls and Preview headings: Source Sans 3.
+- Note Titles, Write body, and Preview prose and headings: Gelasio.
+- UI controls: Source Sans 3.
 - Split's Markdown editor and code examples: Source Code Pro.
-- Native fallbacks only after the bundled family for each text role.
-- Fonts ship in `assets/fonts/` and the native packages. Pango registers the
-  Linux fonts; WinUI uses bundled TrueType fonts. Both Preview renderers embed
-  the WOFF2 files. Preserve the upstream font licenses when updating them.
+- Fonts ship in `assets/fonts/` and are embedded in the binary. Preserve the
+  upstream font licenses when updating them.
 
 ### Type Character
 
@@ -286,17 +280,17 @@ Keep these assets in sync when the mark changes:
 - `assets/icons/nota-16.png`, `nota-32.png`, `nota-48.png`, and `favicon.ico`: browser favicon rasters generated from the favicon-safe source.
 - `assets/icons/apple-touch-icon.png`, `nota-192.png`, `nota-512.png`, `nota-maskable-192.png`, and `nota-maskable-512.png`: platform install rasters generated from the app and maskable sources.
 - `assets/icons/nota-1024.png`: large app tile export.
-- `assets/icons/nota.ico`: Windows app icon with 16, 20, 24, 32, 40, 48, 64, 128, and 256px entries. Windows embeds this file and copies it for the runtime window icon.
+- `assets/icons/nota.ico`: Windows app icon with 16, 20, 24, 32, 40, 48, 64, 128, and 256px entries. The Windows build embeds this file in `Nota.exe`.
 
 The Apple touch export uses the opaque maskable source so the device can apply
 its own corner mask. Maskable artwork stays inside the central safe circle.
 These retained web and mobile exports do not imply native mobile app support.
-Linux installs the shared app SVG. Keep the GTK resource copy identical to it.
+The AppImage installs the shared app SVG. The macOS package builds `Nota.icns` from `nota-1024.png`.
 
 The detached corner remains visible in monochrome through the diagonal gap.
 Use the light mark on a dark background. Keep text separate from app icons.
-The Source Sans 3 wordmark stays `Nota` in external layouts; the existing
-lowercase `nota` labels remain in the native app headers.
+The Source Sans 3 wordmark stays `Nota` in external layouts, and the app's
+top bar shows the same `Nota` wordmark.
 
 The [generated concept](assets/brand/focus/nota-generated-concept.png) records
 the imagegen exploration. Production SVGs replace its raster shading with
@@ -343,9 +337,9 @@ Labels should name outcomes:
 
 - "New note"
 - "Restore"
-- "Clear All" on Linux and "Clear all" on Windows
-- "Backup / Export"
-- "Import / Restore"
+- "Clear All"
+- "Save backup"
+- "Restore from backup"
 
 Avoid vague labels:
 
@@ -362,9 +356,9 @@ Tag filter beside **All notes** and **Pinned** with a way to clear it.
 
 ### Notifications
 
-Notifications report save, Backup, import, and recovery outcomes. Success
-feedback is transient. Windows keeps errors visible until dismissed. Keep
-the editor footer's local Save Status visible without adding diagnostic chrome.
+Notifications report save, Backup, restore, and recovery outcomes. Each one
+leaves after three seconds or on **Dismiss**. Keep the footer's Save Status
+visible without adding diagnostic chrome.
 
 ### Modals
 
@@ -375,9 +369,9 @@ Use modals only when interruption protects the user from meaningful impact:
 - Backup Import Preview.
 - Tag cleanup confirmation.
 
-Storage Recovery is an app state with explicit recovery actions. GTK presents
-it in the workspace. Windows presents a dialog over the disabled workspace.
-Neither allows ordinary editing until recovery succeeds.
+Storage Recovery is an app state with explicit recovery actions. It draws as
+a panel over the blocked window and does not allow ordinary editing until
+recovery succeeds.
 
 The title or body must name the Note, count, or collection impact.
 
@@ -426,9 +420,8 @@ Screenshot guidance:
 - Show readable Note Titles and Tags.
 - Do not expose private or joke data.
 - Include Light and Dark Theme only when comparing theme support.
-- Prefer the native window. Show browser chrome only when migration history or a hosted browser app is the subject.
-- Capture About, Markdown help, and confirmations from the actual frontend.
-  GTK uses paper product windows; Windows uses themed native dialogs.
+- Prefer the real app window. Show browser chrome only when migration history is the subject.
+- Capture About Nota, Settings, and confirmations from the running app.
 
 ## Motion
 

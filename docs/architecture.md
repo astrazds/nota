@@ -1,152 +1,190 @@
 # Architecture
 
-Nota has a toolkit-independent Rust domain core and shared application layer.
-Linux uses Relm4/GTK4; Windows uses C#/WinUI 3. The browser frontend was removed after the
-native cutover described in [ADR-0009](adr/0009-relm4-native-replacement.md).
-Backup v1 and desktop-transition import remain permanent compatibility
-contracts.
+Nota is one Rust workspace. A toolkit-independent domain core and a shared
+application layer sit under one shell built on [GPUI](https://gpui.rs/). The
+same shell runs on Windows, Linux, and macOS.
+[ADR-0013](adr/0013-gpui-single-frontend.md) records the decision and the
+migration from the GTK and WinUI frontends. Backup v1 and desktop-transition
+import remain permanent compatibility contracts.
 
 ## Dependency direction
 
-`nota-app` depends on `nota-core` and owns application state, persistence,
-recovery, and preview generation. `nota-desktop`'s Nota dependency is `nota-app`.
-`nota-ffi` exposes the shared application to WinUI through a small C ABI.
-The domain core has no dependency on UI toolkits or native persistence.
-Each frontend owns widgets, input, native file selection, and webview hosting.
+```text
+nota-gui  ->  nota-app  ->  nota-core
+xtask (packaging, depends on none of them)
+```
+
+- `nota-core` owns Notes, Search, Tags, Markdown rules, layout decisions,
+  and the exchange formats. It depends on no UI toolkit and does no file I/O.
+- `nota-app` owns application state, persistence, recovery, and the command
+  inventory. It depends on `nota-core` only.
+- `nota-gui` owns the window, widgets, input, focus, file dialogs, theme, and
+  fonts. It builds the `nota` binary. It reaches the rest only through
+  `nota_app::Session`.
+- `xtask` packages the release binary for the host platform.
+
+The workspace forbids unsafe Rust.
 
 | Change | Owner | Behavior checks |
 | --- | --- | --- |
 | Note mutation, selection, recoverable deletion, and restoration | `crates/nota-core/src/note_workspace.rs` and `note_collection.rs` | Core workspace tests |
-| Search results, snippets, and Tags | `crates/nota-core/src/note_discovery.rs`, `note_list_interaction.rs`, and `tag_rules.rs` | Core discovery tests and native workflow tests |
-| Backup and desktop-transition formats | `crates/nota-core/src/backup.rs` and `transition.rs` | Backup workflows and compatibility fixtures |
-| Markdown parsing and formatting | `crates/nota-core/src/markdown_preview.rs` and `markdown_editing.rs` | Core Markdown tests and native visual contracts |
+| Search results, snippets, and Tags | `crates/nota-core/src/note_discovery.rs`, `note_list_interaction.rs`, `search_query.rs`, and `tag_rules.rs` | Core discovery tests |
+| Backup and desktop-transition formats | `crates/nota-core/src/backup.rs`, `transition.rs`, and `exchange.rs` | Compatibility fixtures in `crates/nota-core/tests/fixtures/` |
+| Markdown formatting and the Preview source | `crates/nota-core/src/markdown_editing.rs` and `markdown_preview.rs` | Core Markdown tests |
 | Notebook construction | `crates/nota-core/src/identity.rs` | Core identity tests |
 | Width layout | `crates/nota-core/src/layout.rs` | Core layout tests |
-| Confirmation prompts | `crates/nota-core/src/product.rs` | Session workflows |
-| Application state transitions | `crates/nota-app/src/app.rs` | Shared application tests |
-| Command inventory | `crates/nota-app/src/command.rs` | Session workflows |
-| Painted frame | `crates/nota-app/src/frame.rs` | Session workflows |
-| Storage Recovery and save lifecycle | `crates/nota-app` | Persistence and session behavior tests |
-| GTK widgets and input conversion | `crates/nota-desktop/src/ui/workspace.rs` and `selection.rs` | Native visual contracts and live GTK verification |
-| GTK row identity and synchronization | `crates/nota-desktop/src/ui/note_list.rs` | Row identity tests and live GTK selection |
-| GTK styling and layout | `crates/nota-desktop/resources/nota.css`, `src/visual_contract.rs`, `src/ui/style.rs`, and `src/ui/writing_plane.rs` within the desktop crate | Native visual contract tests and live GTK verification |
-| GTK dialogs and JSON file selection | `crates/nota-desktop/src/ui/dialogs.rs` and `files.rs` | Native import workflows and live GTK dialogs |
-| Atomic native storage | `crates/nota-app/src/storage.rs` and `persistence.rs` | Native storage, shutdown, and transition tests |
-| Preview HTML and navigation policy | `crates/nota-app/src/preview.rs` | Preview tests and native workflow tests |
-| Windows ABI and buffer ownership | `crates/nota-ffi` | ABI tests and C# integration checks |
-| Windows widgets, native editing, and WebView2 | `windows/Nota.Windows` | Windows build and live UI verification |
+| Confirmation prompts | `crates/nota-core/src/product.rs` | Session tests |
+| Application state transitions | `crates/nota-app/src/app.rs` | Application tests |
+| Command inventory | `crates/nota-app/src/command.rs` | Session tests |
+| Painted frame | `crates/nota-app/src/frame.rs` | Session tests |
+| Atomic storage, save lifecycle, and Storage Recovery | `crates/nota-app/src/storage.rs`, `persistence.rs`, and `session.rs` | Storage and session tests |
+| Link policy for Preview | `crates/nota-app/src/preview.rs` | Preview tests |
+| Window, top bar, focus, shortcuts, and file dialogs | `crates/nota-gui/src/shell.rs` | Headless shell tests and a live run |
+| Notes drawer | `crates/nota-gui/src/shell/drawer.rs` | Headless shell tests and a live run |
+| Title, metadata, formatting buttons, panes, and footer | `crates/nota-gui/src/shell/editor.rs` | Headless shell tests and a live run |
+| Confirmations, panels, Storage Recovery, and notifications | `crates/nota-gui/src/shell/dialog.rs` | Headless shell tests and a live run |
+| Palette, fonts, and icons | `crates/nota-gui/src/theme.rs` | Headless shell tests and screenshots |
+| Window size and launch arguments | `crates/nota-gui/src/lib.rs` and `main.rs` | Headless shell tests and a packaged run |
+| Packages | `crates/xtask/src/main.rs` | `mise run package` in CI on three hosts |
 
 ## Follow a change through the app
 
 `Session` in `crates/nota-app/src/session.rs` owns `AppModel`, `NativeStore`,
-the profile lock, and `PersistenceWorker`. `commands!` in
-`crates/nota-app/src/command.rs` is the only command inventory. GTK sends
-`Command` to `Session::apply`. Windows sends JSON to `nota_execute`.
-`Session::execute_json` decodes it and calls `Session::apply`. A successful
-reply uses the key `frame`.
+the profile lock, and `PersistenceWorker`. `Command` in
+`crates/nota-app/src/command.rs` is the only command inventory. It is a plain
+Rust enum.
+
+The shell contract has two calls:
+
+- `Session::apply(Command) -> Result<Effect, SessionError>` changes state.
+- `Session::frame() -> Frame` returns everything the shell paints.
+
+`Shell` in `crates/nota-gui/src/shell.rs` is the root view. `Shell::dispatch`
+is the only path into the `Session`. After each command, `Shell::painted`
+reads a new `Frame` and reconciles the widgets with it. The shell does not
+choose list copy, health copy, confirmation copy, or stacking. Those arrive in
+the `Frame`.
+
+A few things are shell state and not `Session` state: which panel is open
+(**Backup**, **Settings**, or **About Nota**), whether Recently Deleted is
+expanded, and where focus returns when an overlay closes.
+
+### Saving
 
 `AppModel` delegates Note mutations to `NoteWorkspace` and increments its save
 revision after a persistent change. `Session` schedules `PersistenceWorker`,
-which coalesces edits and writes through `NativeStore`. GTK sends
-`Command::Snapshot` when the worker reports a result. `Session::apply` starts
-by calling `Session::poll`. Windows sends `snapshot` while a save is pending.
-Normal saves run off the UI thread. A failed close-time flush keeps either
-frontend open for retry.
+which coalesces edits and writes through `NativeStore` on a background thread.
+When a save finishes, the worker wakes the shell through a channel, and the
+shell sends `Command::Snapshot` to read the new Save Status.
 
-Search uses `NoteListInteraction` to produce a render-ready projection. GTK's
-`NoteLists` owns its factories and updates existing row widgets when
-UUID order is unchanged. Dialogs and file selection send `Command` through a
-channel. They do not depend on the root Relm4 component type. `Session::frame`
-places the list copy, backup health, and any open `Prompt` on `Frame`.
+Closing the window calls `Shell::flush_before_close`. It stores the window
+size, then flushes. A failed flush keeps the window open for a retry.
 
-Core Markdown formatting accepts UTF-8 byte ranges. The GTK toolbar applies
-the changed range as one TextBuffer user action so undo, redo, and caret
-placement remain owned by GTK. GTK character conversion stays in
-`crates/nota-desktop/src/selection.rs`. The core renders the Markdown body.
-Shared `preview.rs` wraps it with bundled fonts, layout-specific CSS, and
-content security policy. The frontend
-keeps the Note Title and metadata in native controls above the body. A leading top-level
-Markdown heading that repeats the Note Title is suppressed in Preview.
-`webkit_preview.rs` owns WebKitGTK settings and navigation. The GTK shell opens allowed external links
-through the system handler.
+### Editing
 
-The Windows frontend serializes DLL calls on a background queue. Typed JSON
-requests cross the C ABI as borrowed UTF-8 bytes. Rust allocates replies;
-C# copies them and returns each buffer to Rust. A SafeHandle owns the session.
-The ABI crate alone permits the unsafe code needed for pointer conversion.
-Domain and application code continue to forbid unsafe Rust.
+The title and tags are GPUI `InputState` entities, and the body is a
+`TextareaState`. An edit event sends `Command::EditNote` with the Note UUID
+and the next edit sequence. The shell loads text into an editor only when the
+selected Note changes, so a save response never resets the caret or the undo
+history.
 
-Windows edits carry a note UUID and an edit sequence. Snapshot responses must
-not reset a newer native edit or its undo history. Formatting converts UTF-16
-selection offsets into the core's UTF-8 byte ranges. Close waits for a
-successful flush before releasing the session, so a failed save can be retried.
-WebView2 displays shared generated HTML with restricted scripts, resource
-requests, and navigation.
+Core Markdown formatting accepts UTF-8 byte ranges, and the editor reports
+its selection in UTF-8 bytes. `Shell::format` sends `Command::Format` and
+replaces only the selection with the result. That makes one formatting action
+one undo step.
 
-GTK's `GtkApplication` creates the component and opens `Session` only in the
-primary process. A second launch activates that process. Windows opens a
-window per launch, but the shared profile lock rejects a second writer.
+### Preview
+
+Preview has no webview. `preview_markdown` in `nota-core` returns the Markdown
+source, minus a leading top-level heading that repeats the Note Title. The
+shell hands that source to the GPUI Markdown view in
+`crates/nota-gui/src/shell/editor.rs`.
+
+- Raw HTML renders as text. The view's raw HTML extension is off.
+- Nota installs no HTTP client, so a remote image cannot load.
+- A link opens only on a click, and only when
+  `external_navigation_target` in `crates/nota-app/src/preview.rs` allows its
+  scheme: `http`, `https`, or `mailto`.
+
+### Search and the Note List
+
+Search uses `NoteListInteraction` to produce a render-ready projection.
+`Session::frame` places the rows, the list copy, Backup Health, and any open
+`Prompt` on the `Frame`. The drawer paints rows from the `Frame` and keys each
+row by Note UUID.
+
+### Files
+
+**Save backup** and **Restore from backup** open the platform file dialog
+through GPUI. The shell reads a chosen file off the UI thread and sends
+`Command::ImportNotebook`. The `Session` then stages the file and asks for
+confirmation. `Command::ExportNotebook` writes the file the user named.
 
 ## Focus layout ownership
 
 `AppModel::new` opens a nonempty collection in Preview. Quick Capture switches
-to Write, selects the new Note, and closes navigation. The Notes drawer starts
-closed at every window width. GTK uses `AppModel::note_list_visible`; WinUI
-owns the drawer state in its `SplitView`. Opening the drawer disables editor
-input until the drawer closes.
+to Write, selects the new Note, closes the drawer, and asks the shell to focus
+the Note Title. The **Notes** drawer starts closed at every window width.
+`Frame::drawer_open` owns the drawer state.
 
-Both frontends retain one native title and metadata header across view modes.
-Write and Preview use a centered reading area. Split divides the body area
-equally above 560 logical pixels and stacks the editor above Preview at 560
-or below. `LayoutFrame::from_width` makes that width decision, including the
-narrow split at 760 or below. `Session` chooses `PreviewLayout` from the view
-mode and `LayoutFrame::title_px`.
+`LayoutFrame::from_width` in `nota-core` makes every width decision. The shell
+sends `Command::Resize` when the window width changes and applies the numbers
+it gets back.
 
-GTK applies that frame in `ui/workspace.rs`, `ui/writing_plane.rs`, and
-`nota.css`. WinUI applies it in `MainWindow.xaml`, `ApplyViewMode`, and
-`UpdateLayoutMode` in `MainWindow.xaml.cs`. `App.xaml` owns WinUI resources.
-Keep these native layout rules aligned with the shared Preview CSS when a
-change affects both editing and reading.
+- Write and Preview use a centered reading column, capped at 600 logical
+  pixels in `crates/nota-gui/src/shell/editor.rs`.
+- Split divides the body area equally above 560 logical pixels and stacks the
+  editor above Preview at 560 or below.
+- At 760 or below, Split uses narrower insets and a smaller title.
+- The drawer is 320 pixels wide, or the full width when the layout says so.
+
+Overlays trap focus. The drawer and each modal are wrapped in a GPUI focus
+trap, and `move_focus` in `shell.rs` returns focus to the previous control
+when the overlay closes. `Shell::modal` picks the one modal that shows: a
+confirmation wins over Storage Recovery, and Storage Recovery wins over a
+panel.
 
 Gelasio provides reading text, Source Sans 3 provides controls, and Source
-Code Pro provides code and Split editing. GTK registers the bundled TTF files
-through Pango in `ui/style.rs`; `fonts.rs` resolves their paths. WinUI packages
-the fonts as application content. Shared Preview HTML embeds WOFF2 bytes as
-data URLs, so webviews do not fetch fonts from the network.
+Code Pro provides code and Split editing. `crates/nota-gui/src/theme.rs`
+embeds the TrueType files from `assets/fonts/` in the binary and registers
+them at startup. It also embeds the interface icons from `assets/icons/ui/`.
 
 ## Boundaries worth preserving
 
 Keep `NoteWorkspace` and `NoteListInteraction` as the domain behavior
 boundaries. `Notebook::try_new` is the only constructor for active Notes and
-Recently Deleted. Keep platform focus and page composition in the frontends.
-Keep save and recovery invariants in `nota-app`.
+Recently Deleted. Keep focus and page composition in `nota-gui`. Keep save and
+recovery invariants in `nota-app`.
+
+Keep `Shell::dispatch` as the only path into the `Session`. A widget that
+changes state without a `Command` cannot be tested through the `Session` and
+will drift from the `Frame`.
 
 Keep Backup v1, desktop-transition v1, legacy kind acceptance, UUID identity,
-and merge-only import compatible. Keep current and previous native snapshots
-as complete active and Recently Deleted collection pairs. The acceptance
-fixtures live in `crates/nota-core/tests/fixtures/`.
-
-Keep the GTK widget hierarchy stable during structural changes. Module tests
-cover domain behavior and storage contracts. Native visual contract tests
-check declared layout rules, so a GTK UI change also needs a live run.
+and merge-only import compatible. Keep current and previous snapshots as
+complete active and Recently Deleted collection pairs. The acceptance fixtures
+live in `crates/nota-core/tests/fixtures/`. A profile written by the last GTK
+and WinUI release is in `crates/nota-gui/tests/fixtures/`.
 
 ## Storage and compatibility
 
 `NativeStore` validates the active and Recently Deleted collections together.
 It writes `collection.json` atomically and retains `collection.previous.json`
 as the last valid pair. Preferences and Backup Health have separate files.
-Unreadable collection data enters `LoadOutcome::Recovery`; it is never
-silently replaced with starter Notes.
+`preferences.json` holds Theme and the window size. Unreadable collection data
+enters `LoadOutcome::Recovery`. It is never silently replaced with starter
+Notes.
 
 `Session` holds an exclusive OS file lock on `profile.lock` for its lifetime.
-The lock file can remain after exit; its presence alone does not mean that a
-session is running. The OS lock controls access.
+The lock file can remain after exit. Its presence alone does not mean that a
+session is running. The OS lock controls access. A second launch on the same
+profile fails with `profile_in_use` and exits.
 
-Linux discovers its profile under `XDG_DATA_HOME`, falling back to
-`~/.local/share`, and migrates predecessor directory names there. Windows
-passes `%LOCALAPPDATA%\net.astrazds.Nota` or an absolute `--data-dir` path
-explicitly. WebView2 stores browser runtime data in `preview-cache/` under
-that profile. The exported formats exclude this cache and the profile lock.
+`NativeStore::discover` chooses the profile directory:
+`%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS, and
+`XDG_DATA_HOME` or `~/.local/share` elsewhere, each with
+`net.astrazds.Nota` appended. It moves a predecessor directory there when the
+current one is absent. `--data-dir` with an absolute path bypasses discovery.
 
 `nota_core::exchange` sniffs a picked file. A flat collection always merges
 through `NoteWorkspace`, including identities currently in Recently Deleted.
@@ -160,26 +198,26 @@ See [the user guide](usage.md) for the user-facing recovery choices.
 
 ## Verification entrypoints
 
-`mise.toml` defines tool versions and common tasks. On Linux, `mise run verify` runs
-formatting, Cargo checks, Clippy, workspace tests, and the AppImage directory
-contract in order. Run `mise run test:gtk` separately on a live display for
-GTK toolbar behavior and `mise run test:gtk:fonts` for bundled font resolution.
-CI runs workspace tests and the toolbar test under Xvfb. Other ignored GTK
-display tests need separate runs; see [Contributing](../CONTRIBUTING.md#verify-a-change).
+`mise.toml` defines the tool versions and tasks. The tasks are the same on
+every platform.
 
-On Windows, `mise run verify` checks the portable Rust crates, builds WinUI,
-and runs `mise run test:windows` against the real DLL. `mise run package:windows`
-publishes a self-contained x64 folder and ZIP. Native UI verification remains
-separate from those automated checks; follow [the Windows guide](windows.md).
+| Task | What it runs |
+| --- | --- |
+| `mise run verify` | Format check, `cargo check`, Clippy with `-D warnings`, and all workspace tests |
+| `mise run test:core` | The `nota-core` tests only |
+| `mise run dev` | The app from source |
+| `mise run package` | The release build and the package for the host |
+| `mise run doc` | API documentation under `target/doc/` |
 
-Use `mise run test:core` for the toolkit-independent core. `mise run test`
-covers all Rust workspace crates on Linux and the three portable crates on
-Windows. C# checks run separately through `mise run test:windows` and are
-included in Windows `verify`.
+The shell tests in `crates/nota-gui/tests/shell.rs` run headless on the GPUI
+test platform. They click, type, and press keys in a real `Shell` on a real
+`Session` and a temporary profile. They answer file dialogs through the test
+platform. They do not load fonts or draw pixels, so layout and appearance
+still need a live run.
 
-Use the [GTK verification procedure](../.agents/skills/verify-nota/SKILL.md)
-for isolated UI runs and persistence proof. The [documentation index](README.md)
-links dated verification records and their coverage limits.
+CI runs `mise run verify` and `mise run package` on Windows, Ubuntu, and
+macOS, and uploads each package.
 
-Development prerequisites and installation commands are in
+Use the [verification procedure](../.agents/skills/verify-nota/SKILL.md) for
+isolated live runs and persistence proof. Development prerequisites are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).

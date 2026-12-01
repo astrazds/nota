@@ -6,9 +6,9 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <description>
-    <p>Nota is a local-first Markdown note app for Linux and Windows. The native Linux app uses GTK4 and keeps your notes on your computer, with no account, telemetry, or sync service.</p>
+    <p>Nota is a local-first Markdown note app for Linux, Windows, and macOS. It keeps your notes on your computer, with no account, telemetry, or sync service.</p>
     <p>Write in a centered reading column, switch between Write, Preview, and Split, and open the Notes drawer to search your collection. Use tags and pinned notes to find what you need.</p>
-    <p>Restore notes from Recently Deleted, export local backups, or move a complete notebook between platforms. Preview and Split use WebKitGTK 6 in the Linux app.</p>
+    <p>Restore notes from Recently Deleted, save local backups, or move a complete notebook between platforms.</p>
   </description>
   <recommends>
     <control>keyboard</control>
@@ -28,7 +28,7 @@
   <url type="help">https://github.com/astrazds/nota/blob/main/docs/usage.md</url>
   <url type="vcs-browser">https://github.com/astrazds/nota</url>
   <provides>
-    <binary>nota-desktop</binary>
+    <binary>nota</binary>
   </provides>
   <categories>
     <category>Office</category>

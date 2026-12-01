@@ -2,7 +2,7 @@
 Name=Nota
 GenericName=Markdown Notes
 Comment=Write and find local Markdown notes
-Exec=nota-desktop
+Exec=nota
 Icon=net.astrazds.Nota
 Terminal=false
 Type=Application

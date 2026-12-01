@@ -16,9 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-26.04]
+        os: [windows-2025, ubuntu-26.04, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -41,3 +41,25 @@ jobs:
 
       - name: Verify
         run: mise run verify
+
+      - name: Download linuxdeploy
+        if: runner.os == 'Linux'
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/linuxdeploy" \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/linuxdeploy"
+          echo "LINUXDEPLOY=$RUNNER_TEMP/linuxdeploy" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+
+      - name: Package
+        run: mise run package
+
+      - name: Save package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nota-${{ runner.os }}
+          path: |
+            dist/Nota-windows-x64.zip
+            dist/Nota-x86_64.AppImage
+            dist/Nota-macos-*.zip
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nota-core", "crates/nota-app", "crates/nota-gui"]
+members = ["crates/nota-core", "crates/nota-app", "crates/nota-gui", "crates/xtask"]
 default-members = ["crates/nota-gui"]
 
 [workspace.package]

@@ -29,17 +29,22 @@ run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warn
 description = "Run workspace tests"
 run = "cargo test --workspace --all-features --locked"
 
-[tasks."check:no-wasm"]
-description = "Fail if crates/ still target wasm32"
-run = "python3 build-aux/check_no_wasm_residue.py"
-
 [tasks.doc]
 description = "Build Rust API documentation"
 run = "cargo doc --workspace --all-features --no-deps --locked"
 
 [tasks.verify]
-description = "Run the task list in build-aux/verify.toml"
-run = "python3 build-aux/verify_host.py"
+description = "Run every check that CI runs"
+run = [
+  "mise run fmt",
+  "mise run check",
+  "mise run clippy",
+  "mise run test",
+]
+
+[tasks.package]
+description = "Build the release app and package it for this platform under dist/"
+run = "cargo run -p xtask --locked -- package"
 
 [tasks.dev]
 description = "Run Nota"

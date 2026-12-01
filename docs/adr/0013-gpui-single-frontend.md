@@ -425,6 +425,39 @@ headings use Gelasio, not Source Sans 3. The kit's Markdown style has no
 per-heading font, and a custom heading renderer is not worth its cost for
 this. Phase 6 updates DESIGN.md to match, unless the decision changes.
 
+### Phase 5 status
+
+In progress on the `platforms-packaging` branch.
+
+- `crates/xtask` packages the app. `mise run package` builds the release
+  binary, runs `nota --version` to check that it starts, and writes the
+  package for the host under `dist/`.
+  - Windows: `Nota-windows-x64.zip` with `Nota.exe` and the licenses.
+  - Linux: `Nota.AppDir`, and `Nota-x86_64.AppImage` when `LINUXDEPLOY`
+    names the linuxdeploy tool. linuxdeploy bundles the shared libraries.
+  - macOS: `Nota-macos-<arch>.zip`, which holds an unsigned `Nota.app`.
+- `nota --version` prints the version and exits without opening a window.
+- macOS profiles live in `~/Library/Application Support/net.astrazds.Nota`.
+- CI verifies and packages on Windows, Ubuntu, and macOS, and uploads each
+  package.
+- `mise run verify` is a plain task list. The Python scripts under
+  `build-aux` are deleted, including the leftover `check:no-wasm`.
+- The desktop file and the AppStream metadata name the `nota` binary.
+
+Checked on Windows: `mise run verify` passes. `mise run package` wrote a
+10.9 MB ZIP that holds a 29 MB `Nota.exe`. The extracted app started on a
+new profile and exited cleanly. The packaging tool and the storage crate
+lint clean for the Linux and macOS targets.
+
+Not checked: the Linux AppImage, the macOS bundle, and the macOS CI job have
+never run. Only CI can run them.
+
+Open in phase 5:
+
+- The Windows executable and the macOS bundle have no application icon.
+- Nothing is signed. macOS and Windows will warn on first launch.
+- The window size in `preferences.json` is still unused.
+
 ## Risks
 
 - **Snapshot dependency.** `gpui-kit` tracks unreleased Zed code. A stalled

@@ -5,28 +5,33 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use nota_app::command::Command;
 use nota_app::frame::FrameRecovery;
+use nota_app::{MARKDOWN_CHEATSHEET_SECTIONS, ThemePreference};
 
-use super::Shell;
+use super::{Panel, Shell};
+
+const CLOSE_PANEL: Dismiss = |shell, window, cx| shell.set_panel(None, window, cx);
 
 type Dismiss = fn(&mut Shell, &mut Window, &mut Context<Shell>);
 
 impl Shell {
     /// The one modal that is open, if any. A confirmation wins over Storage
-    /// Recovery, and Storage Recovery wins over the Backup panel.
+    /// Recovery, and Storage Recovery wins over a panel the user opened.
     pub(super) fn modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.frame.confirm.is_some() {
             self.confirmation(cx)
         } else if let Some(recovery) = self.frame.recovery.as_ref() {
             Some(self.recovery_panel(recovery, cx))
-        } else if self.backup_open {
-            Some(self.backup_panel(cx))
         } else {
-            None
+            self.panel.map(|panel| match panel {
+                Panel::Backup => self.backup_panel(cx),
+                Panel::Settings => self.settings_panel(cx),
+                Panel::About => self.about_panel(cx),
+            })
         }
     }
 
     pub(super) fn modal_is_open(&self) -> bool {
-        self.frame.confirm.is_some() || self.frame.recovery.is_some() || self.backup_open
+        self.frame.confirm.is_some() || self.frame.recovery.is_some() || self.panel.is_some()
     }
 
     /// Covers the window, keeps Tab inside the panel, and dismisses on Escape.
@@ -150,7 +155,6 @@ impl Shell {
 
     /// Backup Health with the two file actions. Focus starts on Close.
     fn backup_panel(&self, cx: &mut Context<Self>) -> AnyElement {
-        let dismiss: Dismiss = |shell, window, cx| shell.set_backup_open(false, window, cx);
         let actions = div()
             .v_flex()
             .gap_2()
@@ -176,16 +180,70 @@ impl Shell {
                     .map(Label::new),
             )
             .child(actions)
-            .child(
-                div().h_flex().justify_end().child(
-                    Button::new("close-backup")
-                        .label("Close")
-                        .track_focus(&self.modal_focus)
-                        .on_click(
-                            cx.listener(move |shell, _, window, cx| dismiss(shell, window, cx)),
-                        ),
-                ),
-            );
-        self.modal_frame("backup", dismiss, content, cx)
+            .child(self.close_button("close-backup", cx));
+        self.modal_frame("backup", CLOSE_PANEL, content, cx)
+    }
+
+    fn close_button(&self, id: &'static str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div().h_flex().justify_end().child(
+            Button::new(id)
+                .label("Close")
+                .track_focus(&self.modal_focus)
+                .on_click(cx.listener(|shell, _, window, cx| CLOSE_PANEL(shell, window, cx))),
+        )
+    }
+
+    /// Theme controls and the Markdown syntax that Preview renders.
+    fn settings_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = |id: &'static str, label: &'static str, theme: ThemePreference| {
+            Button::new(id)
+                .label(label)
+                .selected(self.frame.theme == theme)
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    shell.dispatch(Command::SetTheme { theme }, window, cx);
+                }))
+        };
+        let themes = div()
+            .h_flex()
+            .gap_1()
+            .child(theme("theme-light", "Light", ThemePreference::Light))
+            .child(theme("theme-dark", "Dark", ThemePreference::Dark))
+            .child(theme("theme-system", "System", ThemePreference::System));
+        let syntax = MARKDOWN_CHEATSHEET_SECTIONS.iter().map(|section| {
+            div()
+                .v_flex()
+                .child(Label::new(section.title).font_weight(FontWeight::SEMIBOLD))
+                .children(section.items.iter().map(|item| Label::new(*item).text_sm()))
+        });
+        let content = div()
+            .child(Label::new("Settings").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new("Theme"))
+            .child(themes)
+            .child(Label::new("Markdown syntax"))
+            .child(Label::new("Syntax Nota renders in Preview.").text_sm())
+            .children(syntax)
+            .child(self.close_button("close-settings", cx));
+        self.modal_frame("settings", CLOSE_PANEL, content, cx)
+    }
+
+    /// Product and storage details for support.
+    fn about_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let field = |name: &'static str, value: String| {
+            div()
+                .v_flex()
+                .child(Label::new(name).text_sm())
+                .child(Label::new(value))
+        };
+        let content = div()
+            .child(Label::new("About Nota").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new(concat!("Nota ", env!("CARGO_PKG_VERSION"))))
+            .child(field(
+                "Storage",
+                self.frame.data_directory.display().to_string(),
+            ))
+            .child(field("Backup Health", self.frame.backup_health.clone()))
+            .child(field("Recovery", self.frame.quarantine.clone()))
+            .child(self.close_button("close-about", cx));
+        self.modal_frame("about", CLOSE_PANEL, content, cx)
     }
 }

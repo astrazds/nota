@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use nota_app::command::{Command, Effect};
 use nota_app::session::{Session, SessionError, SessionOptions};
-use nota_app::{Frame, MarkdownCommand};
+use nota_app::{Frame, MarkdownCommand, ThemePreference};
 use uuid::Uuid;
 
 mod dialog;
@@ -25,6 +25,14 @@ pub fn open_session(
     Ok((session, saved))
 }
 
+/// A panel the user opened. The `Session` does not know about these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Backup,
+    Settings,
+    About,
+}
+
 /// The root view. `dispatch` is the only path into the `Session`.
 pub struct Shell {
     session: Session,
@@ -36,7 +44,7 @@ pub struct Shell {
     tags: Entity<InputState>,
     tags_loaded: bool,
     deleted_open: bool,
-    backup_open: bool,
+    panel: Option<Panel>,
     modal_focus: FocusHandle,
     dialog_focus: FocusHandle,
     /// What had focus before a modal opened. `Some` while one is open.
@@ -63,6 +71,7 @@ impl Shell {
             cx.subscribe_in(&body, window, Self::editor_changed),
             cx.subscribe_in(&search, window, Self::search_changed),
             cx.subscribe_in(&tags, window, Self::tags_changed),
+            cx.observe_window_appearance(window, |shell, window, cx| shell.painted(window, cx)),
             cx.observe_window_bounds(window, |shell, window, cx| {
                 let width_px = window_width(window);
                 shell.dispatch(Command::Resize { width_px }, window, cx);
@@ -95,7 +104,7 @@ impl Shell {
             tags,
             tags_loaded: false,
             deleted_open: false,
-            backup_open: false,
+            panel: None,
             modal_focus: cx.focus_handle(),
             dialog_focus: cx.focus_handle(),
             focus_before_modal: None,
@@ -165,6 +174,14 @@ impl Shell {
 
     fn painted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.frame = self.session.frame();
+        let mode = match self.frame.theme {
+            ThemePreference::Light => ThemeMode::Light,
+            ThemePreference::Dark => ThemeMode::Dark,
+            ThemePreference::System => window.appearance().into(),
+        };
+        if cx.theme().is_dark() != mode.is_dark() {
+            Theme::change(mode, Some(window), cx);
+        }
         let selected = self.frame.selected_note.as_ref();
         if selected.map(|note| note.id) != self.loaded {
             self.loaded = selected.map(|note| note.id);
@@ -201,14 +218,14 @@ impl Shell {
         cx.notify();
     }
 
-    fn set_backup_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.backup_open = open;
+    fn set_panel(&mut self, panel: Option<Panel>, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = panel;
         self.painted(window, cx);
     }
 
     /// Asks where to write the backup, then exports the whole notebook there.
     fn save_backup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_backup_open(false, window, cx);
+        self.set_panel(None, window, cx);
         let directory = std::env::home_dir().unwrap_or_else(|| self.frame.data_directory.clone());
         let chosen = cx.prompt_for_new_path(&directory, Some(&self.frame.suggested_export_name));
         cx.spawn_in(window, async move |shell, cx| {
@@ -224,7 +241,7 @@ impl Shell {
 
     /// Asks for a backup file and stages it. The `Session` then asks for confirmation.
     fn restore_backup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_backup_open(false, window, cx);
+        self.set_panel(None, window, cx);
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -372,7 +389,14 @@ impl Render for Shell {
                         shell.dispatch(Command::NewNote, window, cx);
                     })),
             )
-            .child(div().flex_1().text_center().child("Nota"));
+            .child(div().flex_1().text_center().child("Nota"))
+            .child(
+                Button::new("open-settings")
+                    .label("Settings")
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.set_panel(Some(Panel::Settings), window, cx);
+                    })),
+            );
         div()
             .relative()
             .v_flex()

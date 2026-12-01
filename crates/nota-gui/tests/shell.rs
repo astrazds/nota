@@ -770,3 +770,74 @@ fn a_backup_can_be_restored_from_storage_recovery(cx: &mut TestAppContext) {
     });
     assert_eq!(quarantined(profile.path()), [b"{broken".to_vec()]);
 }
+
+fn window_is_dark(cx: &mut TestAppContext) -> bool {
+    use gpui_kit::component::ActiveTheme as _;
+    cx.update(|cx| cx.theme().is_dark())
+}
+
+#[gpui_kit::test]
+fn the_theme_choice_restyles_the_window_and_is_stored(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("open-settings", cx));
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("close-settings").focused(), Some(true));
+        window.click("theme-dark", cx);
+    });
+    assert!(window_is_dark(cx));
+    let stored = std::fs::read_to_string(profile.path().join("preferences.json")).unwrap();
+    assert!(stored.contains("dark"), "{stored}");
+
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.frame().theme, nota_app::ThemePreference::Dark);
+    });
+    act(cx, window, |window, cx| window.click("theme-light", cx));
+    assert!(!window_is_dark(cx));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.frame().theme, nota_app::ThemePreference::Light);
+    });
+}
+
+#[gpui_kit::test]
+fn settings_lists_the_markdown_syntax_and_closes_on_escape(cx: &mut TestAppContext) {
+    let (_profile, window, _shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("close-settings").is_none());
+        window.click("open-settings", cx);
+    });
+    act(cx, window, |window, cx| {
+        let painted = painted_in(window, cx, "settings");
+        for expected in ["Settings", "Markdown syntax", "**bold**", "- [ ] Task"] {
+            assert!(painted.contains(&expected.to_string()), "{painted:?}");
+        }
+        window.press("escape", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find("close-settings").is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn about_nota_shows_the_version_and_where_notes_are_stored(cx: &mut TestAppContext) {
+    let (profile, window, _shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click("open-about", cx);
+    });
+    act(cx, window, |window, cx| {
+        let painted = painted_in(window, cx, "about");
+        let expected = [
+            "About Nota".to_string(),
+            format!("Nota {}", env!("CARGO_PKG_VERSION")),
+            profile.path().display().to_string(),
+            "No corrupt payload quarantine".to_string(),
+        ];
+        for text in expected {
+            assert!(painted.contains(&text), "{text:?} not in {painted:?}");
+        }
+        window.click("close-about", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find("close-about").is_none());
+    });
+}

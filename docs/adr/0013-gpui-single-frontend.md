@@ -333,9 +333,31 @@ Done: Storage Recovery.
   nothing, and the quarantined corrupt bytes. In a live run, closing the app
   during recovery left the corrupt file unchanged.
 
-Remaining slices: Quick Capture
-and focus; Settings, Theme, and Markdown
-help; Global Notification.
+Done: Settings, Theme, Markdown help, and About Nota.
+
+- The shell applies `Frame::theme` to the window. **System** follows the
+  operating system and updates when it changes. Until this slice the window
+  was always light.
+- **Settings** in the top bar opens a panel with **Light**, **Dark**, and
+  **System**, and the Markdown syntax from `MARKDOWN_CHEATSHEET_SECTIONS`.
+- **About Nota** in the drawer footer shows the version, the data directory,
+  Backup Health, and the quarantine state.
+- `Panel` names the panel the user opened: Backup, Settings, or About. One
+  modal frame draws all of them.
+- Headless tests cover the theme switch, the stored preference, the syntax
+  list, Escape, and the About fields. A live run followed a dark system
+  theme, switched to Light, and stored it.
+
+Open in this slice:
+
+- The palettes are the kit defaults. Nota's Light and Dark palettes belong
+  to the visual system phase.
+- A selected button does not report its state to assistive technology. This
+  affects the Theme, View Mode, and filter buttons.
+- `preferences.json` holds a window size. The shell opens at a fixed size
+  and does not read or write it.
+
+Remaining slices: Quick Capture and focus; Global Notification.
 
 ## Risks
 

@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use nota_app::command::Command;
 
-use super::Shell;
+use super::{Panel, Shell};
 
 impl Shell {
     pub(super) fn drawer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -165,10 +165,25 @@ impl Shell {
                     .p_3()
                     .border_t_1()
                     .border_color(cx.theme().border)
-                    .child(Button::new("open-backup").label("Backup").on_click(
-                        cx.listener(|shell, _, window, cx| shell.set_backup_open(true, window, cx)),
-                    ))
-                    .child(Label::new(frame.backup_health.clone())),
+                    .child(
+                        Button::new("open-backup")
+                            .label("Backup")
+                            .on_click(cx.listener(|shell, _, window, cx| {
+                                shell.set_panel(Some(Panel::Backup), window, cx)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Label::new(frame.backup_health.clone())),
+                    )
+                    .child(
+                        Button::new("open-about")
+                            .label("About Nota")
+                            .on_click(cx.listener(|shell, _, window, cx| {
+                                shell.set_panel(Some(Panel::About), window, cx);
+                            })),
+                    ),
             )
             .test_support()
     }

@@ -11,6 +11,7 @@ use nota_app::preview::external_navigation_target;
 use nota_app::{Axis, EditorViewMode, MarkdownCommand, Note, preview_markdown};
 
 use super::Shell;
+use crate::theme::{CODE_FONT, READING_FONT};
 
 impl Shell {
     pub(super) fn editor(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -24,6 +25,11 @@ impl Shell {
         let layout = &self.frame.layout;
         let split = layout.show_writing && layout.show_preview;
         let stacked = split && layout.axis == Axis::Vertical;
+        let preview_size = match (split, layout.title_px < 39.0) {
+            (false, _) => px(18.),
+            (true, false) => px(15.),
+            (true, true) => px(14.),
+        };
         let writing = layout.show_writing.then(|| {
             div()
                 .id("note-body")
@@ -34,7 +40,14 @@ impl Shell {
                 } else {
                     0.
                 }))
-                .child(Textarea::new(&self.body).aria_label("Note body").h_full())
+                .child(
+                    Textarea::new(&self.body)
+                        .aria_label("Note body")
+                        .appearance(false)
+                        .font_family(if split { CODE_FONT } else { READING_FONT })
+                        .text_size(px(layout.body_px as f32))
+                        .h_full(),
+                )
                 .test_support()
         });
         let preview = layout.show_preview.then(|| {
@@ -48,7 +61,7 @@ impl Shell {
                     0.
                 }))
                 .overflow_y_scroll()
-                .child(preview(note))
+                .child(preview(note, preview_size))
                 .test_support()
         });
         let formatting = layout.show_writing.then(|| {
@@ -90,7 +103,12 @@ impl Shell {
                 div().w_full().max_w(READING_MEASURE).mx_auto().child(
                     Input::new(&self.title)
                         .id("note-title")
-                        .aria_label("Note Title"),
+                        .aria_label("Note Title")
+                        .appearance(false)
+                        .font_family(READING_FONT)
+                        .text_size(px(layout.title_px as f32))
+                        .line_height(px(layout.title_px as f32 * 1.3))
+                        .h(px(layout.title_px as f32 * 1.6)),
                 ),
             )
             .child(self.metadata(note, cx))
@@ -255,10 +273,13 @@ const FORMATTING: [(&str, &str, MarkdownCommand); 8] = [
 
 /// Renders the Note body. Raw HTML shows as text, and a link opens only on a
 /// click and only when `external_navigation_target` allows its scheme.
-fn preview(note: &Note) -> impl IntoElement {
+fn preview(note: &Note, size: Pixels) -> impl IntoElement {
     let id = SharedString::from(format!("preview-{}", note.id));
     let source = preview_markdown(&note.title, &note.content).to_string();
     TextView::markdown(id, source)
+        .font_family(READING_FONT)
+        .text_size(size)
+        .line_height(relative(1.9))
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
         .on_link_click(|url, _, _, cx| {
             if let Some(target) = external_navigation_target(url, true) {

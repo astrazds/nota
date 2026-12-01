@@ -43,6 +43,8 @@ pub struct Shell {
     search: Entity<InputState>,
     tags: Entity<InputState>,
     tags_loaded: bool,
+    /// The theme mode the window was last styled for.
+    themed: Option<ThemeMode>,
     deleted_open: bool,
     panel: Option<Panel>,
     modal_focus: FocusHandle,
@@ -108,6 +110,7 @@ impl Shell {
             search,
             tags,
             tags_loaded: false,
+            themed: None,
             deleted_open: false,
             panel: None,
             modal_focus: cx.focus_handle(),
@@ -187,8 +190,8 @@ impl Shell {
             ThemePreference::Dark => ThemeMode::Dark,
             ThemePreference::System => window.appearance().into(),
         };
-        if cx.theme().is_dark() != mode.is_dark() {
-            Theme::change(mode, Some(window), cx);
+        if self.themed.replace(mode) != Some(mode) {
+            crate::theme::apply(mode, window, cx);
         }
         let selected = self.frame.selected_note.as_ref();
         if selected.map(|note| note.id) != self.loaded {

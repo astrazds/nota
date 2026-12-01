@@ -153,7 +153,7 @@ impl Shell {
             .overflow_y_scroll()
             .border_r_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().background)
+            .bg(cx.theme().sidebar)
             .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     shell.dispatch(Command::ToggleNavigation, window, cx);

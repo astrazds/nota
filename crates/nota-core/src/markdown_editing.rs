@@ -47,7 +47,7 @@ impl ByteSelection {
         }
     }
 
-    pub fn ordered(self) -> (usize, usize) {
+    fn ordered(self) -> (usize, usize) {
         if self.start <= self.end {
             (self.start, self.end)
         } else {
@@ -126,7 +126,7 @@ mod cheatsheet_tests {
     }
 }
 
-pub fn apply_markdown_format(
+fn apply_markdown_format(
     content: &str,
     selection: ByteSelection,
     prefix: &str,

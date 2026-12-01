@@ -76,7 +76,7 @@ mod tests {
     use crate::tag_rules::parse_tags_input;
 
     fn projected_ids(notes: &[Note], query: &str, active_tag: Option<&str>) -> Vec<Uuid> {
-        project_note_list(notes, None, query, active_tag)
+        project_note_list(notes, query, active_tag)
             .rows
             .into_iter()
             .map(|row| row.id)

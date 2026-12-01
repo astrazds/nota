@@ -35,7 +35,7 @@ enum Panel {
     About,
 }
 
-/// The root view. `dispatch` is the only path into the `Session`.
+/// The root view.
 pub struct Shell {
     session: Session,
     frame: Frame,
@@ -134,7 +134,7 @@ impl Shell {
         &self.frame
     }
 
-    pub fn dispatch(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+    fn dispatch(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         self.apply(command, window, cx);
     }
 

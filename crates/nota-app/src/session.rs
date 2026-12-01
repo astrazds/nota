@@ -61,8 +61,8 @@ impl From<StorageError> for SessionError {
 /// Owns one writable profile. Callers serialize commands and flush before closing.
 pub struct Session {
     pub app: AppModel,
-    pub store: NativeStore,
-    pub recovery: Option<NativeRecovery>,
+    store: NativeStore,
+    recovery: Option<NativeRecovery>,
     preferences: Preferences,
     worker: PersistenceWorker,
     completions: Receiver<Result<u64, StorageError>>,
@@ -196,17 +196,6 @@ impl Session {
     }
 
     /// Applies one session command.
-    ///
-    /// A second command enum is not a session command.
-    ///
-    /// ```compile_fail
-    /// enum Other {
-    ///     Resize,
-    /// }
-    /// fn reject(session: &mut nota_app::session::Session) {
-    ///     let _ = session.apply(Other::Resize);
-    /// }
-    /// ```
     pub fn apply(&mut self, command: Command) -> Result<Effect, SessionError> {
         self.poll();
         if self.recovery.is_some() && !allowed_during_recovery(&command) {
@@ -249,10 +238,6 @@ impl Session {
                 self.app.set_view_mode(mode);
             }
             Command::SetTheme { theme } => self.store_theme(theme)?,
-            Command::ToggleTheme => {
-                let theme = self.app.toggle_theme();
-                self.store_theme(theme)?;
-            }
             Command::ToggleNavigation => {
                 self.app.toggle_navigation();
             }
@@ -497,10 +482,7 @@ impl Session {
 
     pub fn frame(&self) -> Frame {
         let rendered = self.app.note_list_render_model();
-        let list = self
-            .app
-            .note_list
-            .list_copy(self.app.workspace.notes(), self.app.workspace.selected_id());
+        let list = self.app.note_list.list_copy(self.app.workspace.notes());
         let rows = rendered
             .projection
             .rows

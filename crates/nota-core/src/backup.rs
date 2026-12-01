@@ -165,14 +165,6 @@ pub fn prepare_backup_import<'a>(
     })
 }
 
-pub fn preview_flat_collection_backup(
-    notes: &[Note],
-    backup_json: &str,
-) -> Result<BackupImportPreview, BackupError> {
-    let backup = parse_flat_collection_backup(backup_json)?;
-    Ok(import_preview(notes, &backup.notes))
-}
-
 pub fn import_flat_collection_backup(
     notes: &mut Vec<Note>,
     backup_json: &str,

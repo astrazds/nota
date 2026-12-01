@@ -39,7 +39,7 @@ pub fn parse_tags_input(input: &str) -> Vec<String> {
     normalize_tags(input.split(',').map(str::to_string))
 }
 
-pub fn normalize_tags(tags: impl IntoIterator<Item = String>) -> Vec<String> {
+fn normalize_tags(tags: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = HashSet::new();
     tags.into_iter()
         .map(|tag| tag.trim().to_string())
@@ -82,11 +82,11 @@ pub fn normalize_tags_for_update(existing: &[String], tags: Vec<String>) -> Vec<
         .collect()
 }
 
-pub fn tags_to_input(tags: &[String]) -> String {
+fn tags_to_input(tags: &[String]) -> String {
     tags.join(", ")
 }
 
-pub fn tags_equal(left: &str, right: &str) -> bool {
+fn tags_equal(left: &str, right: &str) -> bool {
     fold_case(left.trim()) == fold_case(right.trim())
 }
 
@@ -141,14 +141,6 @@ pub fn suggest_existing_tags(
             label: tag,
         })
         .collect()
-}
-
-pub fn remove_tag(tags: &[String], tag_to_remove: &str) -> Vec<String> {
-    normalize_tags(
-        tags.iter()
-            .filter(|tag| !tags_equal(tag, tag_to_remove))
-            .cloned(),
-    )
 }
 
 pub fn plan_collection_tag_cleanup(notes: &[Note]) -> TagCleanupPlan {

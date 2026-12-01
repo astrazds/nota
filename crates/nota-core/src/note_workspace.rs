@@ -105,13 +105,6 @@ impl NoteWorkspace {
         NoteCollection::update_tags(self.notebook.active_mut(), id, tags)
     }
 
-    pub fn remove_selected_tag(&mut self, tag: &str) -> bool {
-        let Some(id) = self.selected_id else {
-            return false;
-        };
-        NoteCollection::remove_tag(self.notebook.active_mut(), id, tag)
-    }
-
     pub fn tag_cleanup_plan(&self) -> TagCleanupPlan {
         plan_collection_tag_cleanup(self.notebook.active())
     }
@@ -265,7 +258,7 @@ impl NoteWorkspace {
         query: &str,
         active_tag: Option<&str>,
     ) -> NoteListProjection {
-        project_note_list(self.notebook.active(), self.selected_id, query, active_tag)
+        project_note_list(self.notebook.active(), query, active_tag)
     }
 
     fn selected_note_ref(&self) -> Option<&Note> {
@@ -351,31 +344,6 @@ mod tests {
         assert_eq!(selected.title, "Title");
         assert_eq!(selected.content, "Content");
         assert_eq!(selected.tags, vec!["work".to_string()]);
-    }
-
-    #[test]
-    fn removes_a_selected_note_tag_and_refreshes_discovery() {
-        let mut note = Note::new("Tagged".to_string(), "Find me".to_string());
-        note.tags = vec!["Work".to_string(), "Rust".to_string()];
-        let note_id = note.id;
-        let mut workspace = open(vec![note]);
-
-        assert!(workspace.remove_selected_tag("work"));
-        assert_eq!(
-            workspace.selected_note().unwrap().tags,
-            vec!["Rust".to_string()]
-        );
-
-        assert!(
-            workspace
-                .note_list_projection("", Some("work"))
-                .rows
-                .is_empty()
-        );
-        assert_eq!(
-            workspace.note_list_projection("rust", None).rows[0].id,
-            note_id
-        );
     }
 
     #[test]

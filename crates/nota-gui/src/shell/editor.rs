@@ -334,7 +334,7 @@ fn preview(note: &Note, size: Pixels) -> impl IntoElement {
         .line_height(relative(1.9))
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
         .on_link_click(|url, _, _, cx| {
-            if let Some(target) = external_navigation_target(url, true) {
+            if let Some(target) = external_navigation_target(url) {
                 cx.open_url(target.as_str());
             }
         })

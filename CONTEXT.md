@@ -1,9 +1,9 @@
 # Nota domain context
 
 Nota is a local-first Markdown note app for writing, finding, and organising
-personal Notes. Linux and Windows share the domain model and storage formats.
-The [user guide](docs/usage.md) describes current controls and platform
-differences. [DESIGN.md](DESIGN.md) defines the visual system.
+personal Notes. One app runs on Windows, Linux, and macOS.
+The [user guide](docs/usage.md) describes the current controls.
+[DESIGN.md](DESIGN.md) defines the visual system.
 
 ## Note vocabulary
 
@@ -13,7 +13,7 @@ differences. [DESIGN.md](DESIGN.md) defines the visual system.
 | Note Title | The Note's explicit name. It is not derived from the first Markdown heading. |
 | Markdown Note App | A note-taking product where Markdown supports writing. It is not a developer editor or Markdown workbench. |
 | Flat Collection | One active collection discovered through Search, the Note List, and Tags. There are no folders or separate notebooks. |
-| Empty Collection | A collection with no active Notes. The editor offers New note. A complete notebook restore also requires Recently Deleted to be empty. |
+| Empty Collection | A collection with no active Notes. The editor area is blank, and **New note** stays in the top bar. A complete notebook restore also requires Recently Deleted to be empty. |
 | Quick Capture | Create a Note, select it, close the Notes drawer, switch to Write, and focus the Note Title. |
 | Note Actions | Explicit controls for pinning, editing Tags, and moving a Note to Recently Deleted. They remain available without hover. |
 | Delete Confirmation | A confirmation that names the Note before moving it to Recently Deleted. |
@@ -27,20 +27,20 @@ differences. [DESIGN.md](DESIGN.md) defines the visual system.
 | Term | Meaning |
 | --- | --- |
 | Focus | The current layout. One Note occupies the main workspace, and navigation opens in an overlay drawer. |
-| Local-First Note Identity | Nota's visual identity, with paper colours, warm accents, a serif reading face, and native controls. |
+| Local-First Note Identity | Nota's visual identity, with paper colours, warm accents, a serif reading face, and quiet controls. |
 | Notes Drawer | The on-demand navigation panel containing Search, filters, the Note List, Recently Deleted, Backup, and About Nota. |
 | Writing Surface | The editable Markdown body in Write or Split. |
-| Preview | The rendered Markdown body below the shared native Note Title and metadata header. Preview does not duplicate that header inside the webview. |
+| Preview | The rendered Markdown body below the shared Note Title and metadata header. Preview does not repeat that header. |
 | View Mode | Write, Preview, or Split. A nonempty collection opens in Preview. Quick Capture opens Write. |
 | View Mode Controls | Write, Preview, and Split controls in the editor footer. Markdown help lives in Settings. |
 | Pane Rhythm | The shared alignment, spacing, and reading width across view modes. Split has its own compact body typography. |
 | Formatting Tools | Controls between the Note header and Markdown body, visible while the Writing Surface is available. |
-| Save Status | The editor footer's Saved locally, Saving, or Save failed indicator. |
-| Global Notification | Transient operation feedback separate from the editor's Save Status. Linux shows an overlay; Windows uses an InfoBar below the top bar. |
+| Save Status | The footer's saved, saving, or failed indicator. |
+| Global Notification | Transient operation feedback separate from the footer's Save Status. It shows at the top right and leaves after three seconds or on **Dismiss**. |
 | Theme | A separately tuned treatment of surfaces, text, borders, selection, and accents. Light and Dark are not colour inversions. |
 | Responsive Navigation | The Notes drawer adapts to window width. It overlays the editor on larger windows and occupies the full width on compact windows. |
 | Product Metadata | Version or build information for support, outside the main writing workflow. |
-| Diagnostics Surface | A secondary support view for product and storage details. The available details differ by frontend. |
+| Diagnostics Surface | A secondary support view for product and storage details. It is the **About Nota** panel. |
 
 ## Discovery vocabulary
 
@@ -50,16 +50,15 @@ differences. [DESIGN.md](DESIGN.md) defines the visual system.
 | Note List | Rows that help users recognise and select Notes. Each row includes a title, preview text, and modification date. |
 | Discovery Depth | Improvements that explain Search results within the Flat Collection, before introducing a new organisation model. |
 | Match Snippet | A compact body excerpt around matched plain or quoted Search terms when the title or Tags do not already explain the match. |
-| Search Hint | Syntax help associated with Search. GTK shows a focus-time popover; Windows provides a tooltip. |
+| Search Hint | Syntax help associated with Search. The current app does not show one. |
 
 Search, the Note List, and lightweight Tags remain the primary discovery
 model. All notes and Pinned filters live above the list. A selected Tag adds
 a removable filter. Creating a Note clears Search and filters so the new Note
 is discoverable.
 
-The shared core computes match snippets and highlight ranges. GTK renders
-highlighted matches; Windows currently shows plain result text. Do not infer
-identical frontend presentation from shared Search behavior. See the
+The core computes match snippets and highlight ranges. The Note List shows
+the snippet as plain text and does not draw the highlight. See the
 [user guide](docs/usage.md#write-and-find-notes) for supported syntax.
 
 ## Storage vocabulary
@@ -85,15 +84,15 @@ drawer. Opening the drawer blocks editor input, and dismissing it restores
 the previous focus when that control is still available.
 
 The Note Title and metadata stay above the body in Write, Preview, and Split.
-The title remains a native editable control in Preview. Tags link to filters,
-and the adjacent add control opens Tag editing. A leading top-level Markdown heading
+The title remains editable in Preview. Tags link to filters,
+and **Edit tags** beside them opens Tag editing. A leading top-level Markdown heading
 that repeats the Note Title is suppressed in Preview to avoid a duplicate
 heading.
 
 Write and Preview use a centered reading area. Split divides the available
 body area into equal columns on larger windows. At 560 logical pixels or
-less, the editor appears above Preview. Both panes share the native Note
-header and one editor footer. The footer contains the word count, View Mode
+less, the editor appears above Preview. Both panes share the Note
+header and one footer. The footer contains the word count, View Mode
 Controls, and Save Status.
 
 Formatting Tools appear only in Write or Split. Settings contains Theme
@@ -102,7 +101,7 @@ in the Notes drawer footer. Recently Deleted is a collapsed section below
 the active Note List in the same scroll area.
 
 Selection must preserve Note identity and keep the chosen row in view.
-Editing a Note must not reset its native selection or undo history when a
+Editing a Note must not reset its selection or undo history when a
 save response arrives. Destructive confirmations identify their target or
 impact and put default focus on Cancel.
 
@@ -112,17 +111,15 @@ Notes stay local. The app has no accounts, telemetry, cloud sync, or remote
 Note store. Exported files are user-managed recovery and transfer tools.
 
 **Save backup** writes active Notes, Recently Deleted, Theme, and a new
-Backup Health time. It excludes window geometry, the Preview cache, and the
-profile lock. **Restore from backup** merges a notes-only file. It restores a
+Backup Health time. It excludes the window size and the profile lock. **Restore from backup** merges a notes-only file. It restores a
 complete notebook only into an empty notebook that is not in Storage Recovery.
 Every other complete file merges its active Notes and leaves Theme and Backup
 Health unchanged.
 
 Storage Recovery never silently resets unreadable data. Restoring a Previous
 Snapshot recovers both collections. Starting empty preserves the corrupt
-payload in quarantine. Linux can import during recovery, and a complete file
-imported there merges active Notes. The Windows recovery dialog finishes
-before **Restore from backup** opens. Start empty is the path to that command.
+payload in quarantine. **Restore from backup** works during recovery, and a
+complete file restored there merges its active Notes.
 
 The product name is Nota, the repository is `astrazds/nota`, the application
 ID is `net.astrazds.Nota`, and Rust crates use the `nota-` prefix. Legacy

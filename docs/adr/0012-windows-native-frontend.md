@@ -1,6 +1,6 @@
 # Windows frontend with shared Rust application logic
 
-Status: Implemented by [PR #8](https://github.com/astrazds/nota/pull/8).
+Status: Implemented by [PR #8](https://github.com/astrazds/nota/pull/8). The WinUI frontend was removed by [ADR-0013](0013-gpui-single-frontend.md). The shared Rust layer and the format decisions stay.
 
 Nota needs a native Windows application while retaining the Linux GTK
 interface and existing collection and backup formats.
@@ -57,4 +57,4 @@ storage rules. Windows builds do not require GTK or WebKitGTK. Linux builds
 do not require .NET. Platform behavior tests and live UI checks supplement
 shared domain tests; successful compilation alone is not a release gate.
 
-See [the Windows guide](../windows.md) for build and verification commands.
+The Windows guide that held the build and verification commands was removed with the WinUI frontend. It remains in the Git history.

@@ -1,38 +1,49 @@
 # Capture and save Notes
 
-Create a Note, write its title and Markdown body, and recover the same content after restarting Nota.
+Create a Note, write its title and Markdown body, and find the same content
+after Nota restarts.
 
 ## Sub-features
 
-- `capture-button` creates and selects a Note using the top-bar New note control.
-- `capture-empty` creates the first Note using the empty-editor **New note** button.
-- `capture-keyboard` creates a Note with Ctrl+N.
-- `write-save` saves edits automatically and preserves identity across restart.
-- `write-format` applies toolbar formatting and supports undo and redo.
+- `capture-button` creates and selects a Note with **New note** in the top bar.
+- `capture-keyboard` creates a Note with `Ctrl+N`.
+- `write-save` saves edits automatically and keeps the identity across a restart.
+- `write-format` applies a formatting button as one undo step.
 
-## How to get to it (user POV)
+## Headless tests
 
-- Choose the top-bar plus (tooltip **New note (Ctrl+N)**).
-- In an Empty Collection, choose **New note** in the empty editor (heading **A quiet place for your notes**). The Notes drawer empty state is only **No notes yet.** — it has no create control.
-- Press Ctrl+N.
-- Select a Note row to open it. Formatting tools appear above its body only in **Write** or **Split** (existing Notes reopen in Preview).
+- `a_typed_note_is_in_the_collection_file_when_the_window_may_close`
+- `a_failed_flush_keeps_the_window_open_until_a_retry_succeeds`
+- `quick_capture_opens_write_and_the_footer_switches_view_modes`
+- `quick_capture_puts_the_caret_in_the_note_title`
+- `formatting_wraps_the_selection_as_one_undo_step_and_keeps_the_caret_in_the_editor`
+- `formatting_tools_show_only_while_the_writing_surface_does`
 
-## Driving it with CUA
+## Live run
 
-Preconditions: Launch an empty profile and pass Doctor. Use the main skill's key-event recipe.
+Start on an empty profile.
 
-- Empty entry. Click the centered **New note** control using `notaTab.click([x, y])` (or the browser driver's screenshot-coordinate click). The count becomes one, Write mode activates, and the title Entry (placeholder **Untitled note**) receives focus.
-- Write. Type `verify` with `for (const key of 'verify') await notaTab.pressKey(null, key)`. Click the body and send `['s','a','v','e','space','p','r','o','o','f']` through `pressKey(null, key)`. Require the title, body, sidebar snippet, and footer **Saved locally** to agree.
-- Top-bar entry. Click the plus (`New note (Ctrl+N)`) and type `second`. Require title focus. Open Notes and require count two. Re-select `verify` and require its body unchanged.
-- Keyboard entry. With focus inside Nota, call `await notaTab.pressKey(null, 'ctrl+n')`. Require one additional Note and title focus. Record a skip if the browser consumes the shortcut.
-- Formatting. Switch to Write if needed. In a separate synthetic Note, type `word` in the body, then `ctrl+a`. Click B and require `**word**`. Focus the body, send `ctrl+z`, then `ctrl+shift+z`, and verify the text and caret after each. Type a further character and check its exact placement. Check I, Heading, Bullet list, Task list, and Link in the toolbar. Strikethrough and Insert table are in Note actions.
-- Persistence. Re-select `verify`, capture the visible content and collection copy, then perform the main skill's native close and restart sequence. Reopen `verify` and require title `verify`, body `save proof`, and the same stored UUID. Capture the restarted state and collection.
+- **Top bar.** Choose **New note**. Require Write, the title placeholder
+  `Untitled`, and the caret in the title. Type `verify`. Click the body and
+  type `save proof`. Require the footer to read `saved` after a pause.
+- **Keyboard.** Press `Ctrl+N` and type `second`. Require the caret in the
+  title without a click. Open **Notes** and require two rows. Select `verify`
+  and require its body unchanged.
+- **Formatting.** In a third Note, type `word` in the body and select it.
+  Choose **Bold** and require `**word**`. Press `Ctrl+Z` once and require
+  `word`. Redo, then type one character and check where it lands. Check the
+  other seven buttons.
+- **Persistence.** Follow the persistence steps in the main skill. After the
+  restart, require title `verify`, body `save proof`, and the same UUID in
+  `collection.json`.
 
 ## Gotchas
 
-- Browser text filling can silently do nothing to the rendered GTK app. Use key events and inspect the result. Send keys serially; parallel key tool calls scramble order. Caps Lock in the driving browser uppercases GTK input — toggle it off before fixtures.
-- New Note immediately creates and selects a Note, then autosaves it. There is no draft Cancel or Save button.
-- Autosave is debounced. Observe **Saved locally** and the actual collection before claiming persistence.
-- On the first Broadway creation, key events may not enter the title until you click it explicitly. Record automatic focus as unverified if that fallback is needed. Later New Note and Ctrl+N paths must be checked independently.
-- A browser reload is not an app restart.
-- Unicode formatting requires a native input path that actually emits the requested characters. Do not claim the Unicode caret regression from an ASCII check; supplement with `mise run test:gtk` on a supported display.
+- **New note** creates and selects a Note at once. There is no draft, Cancel,
+  or Save button.
+- Saving waits for a short idle period. Read `saved` in the footer and the
+  file before you claim persistence.
+- A notebook with Notes opens in Preview, where the formatting buttons are
+  hidden. Switch to **Write** or **Split** first.
+- Text beyond ASCII needs an input path that sends those characters. Do not
+  claim input-method behavior from an ASCII check.

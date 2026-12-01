@@ -1,39 +1,49 @@
 # Recently Deleted
 
-Move a named Note to Recently Deleted and restore it to the active collection.
+Move a named Note to Recently Deleted, restore it, or remove it for good.
 
 ## Sub-features
 
-- `deleted-section-visual` distinguishes the recovery section from active Notes in both themes.
-- `delete-confirm` names the selected Note and supports cancellation.
+- `delete-confirm` names the Note and can be cancelled.
 - `delete-recoverable` moves the Note into Recently Deleted.
 - `restore-note` returns the same Note to the collection.
-- `delete-permanent` removes one Recently Deleted Note immediately.
-- `clear-all` confirms before clearing all Recently Deleted Notes.
+- `delete-permanent` confirms, then removes one deleted Note.
+- `clear-all` confirms with the count, then removes every deleted Note.
+- `deleted-section-visual` keeps the recovery section distinct in both themes.
 
-## How to get to it (user POV)
+## Headless tests
 
-- Open the three-dot Note actions menu on an active Note and choose Move to recently deleted.
-- Expand Recently deleted in the Notes drawer, then use Restore or Delete beside a Note.
-- Choose Clear All below the expanded deleted rows when Notes are present.
+- `deleting_a_note_asks_first_with_focus_on_cancel_and_blocks_the_window`
+- `recently_deleted_restores_one_note_and_deletes_another_for_good`
+- `clear_all_names_the_count_and_keeps_everything_on_cancel`
 
-## Driving it with CUA
+## Live run
 
-Preconditions: Create only synthetic Notes using [Writing](writing.md). Record their UUIDs and contents.
+Create synthetic Notes with [Writing](writing.md). Record their UUIDs.
 
-- Empty section. Before deleting a Note, require the collapsed **Recently deleted** header to show zero and **Clear All** to be hidden. Expand the section and require an empty panel (no placeholder copy such as “No deleted notes”).
-- Confirmation. From a fresh screenshot, click the selected Note's or row's Note actions, then **Move to recently deleted**. Require dialog **Move to Recently Deleted?** naming that Note, accept **Move**, and **Cancel** as default focus. Click Cancel and require the active collection unchanged.
-- Soft delete. Repeat and accept the named confirmation. Require the row to leave the active list and appear in Recently Deleted. Copy the collection and require the same UUID and content in `recently_deleted_notes`.
-- Section appearance. Move a second disposable Note to Recently Deleted. Inspect Light and Dark Themes. Expand the header and require its deleted count, distinct recovery rows, neutral Restore, and readable red Delete and Clear All controls. Clear All belongs below the rows. Include a long title and a compact window; expect end ellipsis on long titles, not wrap.
-- Restore. Click Restore beside the original Note, not the Backup **Import / Restore** control. Require its active row and content to return with the same UUID. Restart and confirm persistence.
-- Permanent deletion. For a dedicated disposable Note, move it to Recently Deleted. Satisfy any active tool approval requirement before clicking Delete. Nota removes it immediately without an app confirmation. Require it absent from both collections. Record a skip if required approval is unavailable.
-- Clear All. With disposable deleted Notes present, open Clear All. Capture its count, cancel, and confirm nothing changed. Repeat and confirm only when the active tool's confirmation policy allows.
-- Proof. Save the named confirmation, deleted row, restored editor, and before/after collection copies. Report permanent operations separately.
+- **Empty section.** Open **Notes**. Require **Recently deleted (0)**. Choose
+  it and require no rows and no **Clear All**.
+- **Confirmation.** Choose the trash button below the Note Title. Require
+  **Move to Recently Deleted?** naming the Note, with focus on **Cancel**.
+  Choose **Cancel** and require the collection unchanged.
+- **Move.** Repeat and choose **Move**. Require the row to leave the Note List
+  and the count to rise. Copy the collection and require the same UUID and
+  content in `recently_deleted_notes`.
+- **Appearance.** Move a second Note, one with a long title. In Light and
+  Dark, expand the section. Require neutral **Restore**, red **Delete**, and
+  red **Clear All** below the rows. Check a compact window.
+- **Restore.** Choose **Restore** beside the first Note. Require its row and
+  content back with the same UUID. Restart and confirm.
+- **Permanent delete.** Choose **Delete** beside a disposable Note. Require
+  **Delete this note permanently?** Cancel once and require no change. Repeat
+  and confirm. Require the Note absent from both collections.
+- **Clear All.** Choose **Clear All**. Require the count in the prompt. Cancel
+  and require no change. Repeat and confirm on the disposable profile.
 
 ## Gotchas
 
-- Recently Deleted Delete is immediate. Only Clear All adds another confirmation.
-- The sidebar Backup Restore imports a desktop-transition file; it does not restore a deleted Note.
-- Deleting fixtures through the UI is feature verification. Final cleanup removes the whole disposable profile after preserving evidence.
-
-See the [dated Recently Deleted verification record](../../../../docs/recently-deleted-verification.md) for prior observations and coverage limits. It does not replace a run against the current build.
+- **Restore** beside a deleted Note is not **Restore from backup**. The second
+  one reads a file.
+- Both permanent actions ask first. Report them separately from the
+  recoverable move.
+- Recently Deleted starts collapsed each time the app starts.

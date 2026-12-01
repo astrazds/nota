@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the native app on the `main` branch.
+Security fixes target the app on the `main` branch.
 
 | Version | Supported |
 | --- | --- |
@@ -10,17 +10,18 @@ Security fixes target the native app on the `main` branch.
 | 1.0.2 legacy browser build | No; migration support only |
 | Earlier versions | No |
 
-The native-only source tree retains Backup and desktop-transition import
-compatibility. The legacy browser build receives no security fixes. Migration
-support covers moving its data into the native app through the
+The source tree retains Backup and desktop-transition import compatibility.
+The legacy browser build receives no security fixes. Migration support covers
+moving its data into the app through the
 [browser export restore procedure](docs/usage.md#restore-a-browser-era-collection).
 
 ## Security boundaries
 
-Notes, snapshots, and exported Backups are local files without application-level
-encryption. Native Preview disables scripts and blocks remote resources.
-User-activated web and email links pass to the system handler. See
-[PRIVACY.md](PRIVACY.md) for the data and network boundary.
+Notes, snapshots, and exported Backups are local files without
+application-level encryption. Preview shows raw HTML as text, runs no
+scripts, and loads no remote resources. A web or email link the user clicks
+passes to the system handler. See [PRIVACY.md](PRIVACY.md) for the data and
+network boundary.
 
 ## Reporting a vulnerability
 
@@ -29,9 +30,8 @@ Please report suspected vulnerabilities privately through
 Include the affected version, impact, reproduction steps, and any suggested
 mitigation. Please do not open a public issue for an undisclosed vulnerability.
 
-Include the operating system, package type, and affected frontend. For Linux,
-include the desktop environment; for Windows Preview, include the WebView2
-Runtime version if available. Use a
-minimal synthetic Note or export to reproduce the problem. Do not attach your
-live collection, private Backups, or corrupt-payload quarantine files to a
-public report.
+Include the operating system and the package type. For Linux, include the
+desktop environment and whether the session is Wayland or X11. Use a minimal
+synthetic Note or export to reproduce the problem. Do not attach your live
+collection, private Backups, or corrupt-payload quarantine files to a public
+report.

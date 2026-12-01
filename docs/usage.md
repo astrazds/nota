@@ -3,98 +3,112 @@
 Nota keeps personal Markdown Notes in one local Flat Collection. Search and
 Tags help you find Notes without folders or notebooks.
 
-Linux uses GTK and Windows uses WinUI 3. Both use the same Note identities,
-Markdown rules, and saved collection formats. Some controls differ.
+Nota is one app for Windows, Linux, and macOS. The controls are the same on
+each. Shortcuts use `Ctrl` on Windows and Linux and `Cmd` on macOS.
 
 ## Write and find Notes
 
-Select **New note** in the top bar or press `Ctrl+N`. Nota selects the new Note and focuses
-its title. Edit the title and Markdown body directly. Formatting buttons wrap
-the selected text or insert Markdown at the caret.
+Select **New note** in the top bar or press `Ctrl+N`. Nota selects the new
+Note, switches to Write, and puts the caret in the Note Title. Edit the title
+and the Markdown body directly.
 
-Use **Write**, **Preview**, and **Split** in the editor footer. Write edits
-plain Markdown in a reading font. Preview renders the Markdown body and hides
-the formatting tools. The title remains editable. Split shows a monospace Markdown editor alongside Preview in wide
-windows and stacks them in compact windows.
-Open **Notes** to find another Note. The list overlays the editor without
-moving its reading column. Selecting a Note closes the list.
+The formatting buttons sit between the Note Metadata and the body. They wrap
+the selected text or insert Markdown at the caret: **Bold**, **Italic**,
+**Heading**, **Bullet list**, **Link**, **Strikethrough**, **Task list**, and
+**Insert table**. One formatting action is one undo step.
 
-Press `Ctrl+F` to open Notes and focus Search. Combine ordinary words with quoted phrases,
-`title:`, `tag:`, or `is:pinned`. Click a Tag below the Note Title to filter
-the Note List. Use **Pinned** to show pinned Notes with the current Search.
-Both **Pinned** and **All notes** clear the active Tag filter. Clicking a
-Tag below the title clears the Pinned button filter but keeps Search.
-A filter can hide the selected Note while it remains open in the editor.
+Use **Write**, **Preview**, and **Split** in the footer.
 
-Choose **+** beside the Tags or **Edit tags** in the Note actions menu to change Tags.
-Windows shows **Add tags** when the Note has no Tags.
-On Linux, **Review Tag cleanup** appears during Tag editing when the collection
-has Tags that can be normalized. Review the proposed changes before applying
-them. On Windows, edit the comma-separated Tags in the dialog. Windows does
-not expose the collection-wide Tag cleanup dialog.
+- Write edits plain Markdown in the reading font.
+- Preview renders the Markdown body and hides the formatting buttons. The
+  title stays editable.
+- Split shows a monospace Markdown editor beside Preview. In a window 560
+  pixels wide or less, the editor sits above Preview.
 
-Use the pin button or Note actions menu to pin a Note. The Note actions menu
-also moves a Note to Recently Deleted and contains additional Markdown commands.
-Open **Settings** for Theme and Markdown help.
+A notebook that already has Notes opens in Preview. A new Note opens in Write.
+
+Open **Notes** to find another Note. The drawer overlays the editor and does
+not move the reading column. Selecting a Note closes the drawer. Escape or a
+click outside the drawer also closes it.
+
+Press `Ctrl+F` to open **Notes** with the caret in Search. Combine ordinary
+words with quoted phrases, `title:`, `tag:`, or `is:pinned`.
+
+- Click a Tag below the Note Title to filter the Note List by that Tag.
+  **Clear … filter** in the drawer removes it.
+- **Pinned** shows pinned Notes that match the current Search.
+- **All notes** shows every match again.
+
+A filter can hide the selected Note while it stays open in the editor.
+
+Choose **Edit tags** below the Note Title to change Tags. Type the Tags
+separated by commas, then choose **Done** or press Enter. While you type, Nota
+offers a matching existing Tag as a button. When the collection has Tags that
+Nota can normalize, a **Clean up Tags?** prompt appears in the **Notes**
+drawer. Read the proposed changes before you choose **Apply cleanup**.
+
+The pin button beside the date pins or unpins the Note. The trash button moves
+the Note to Recently Deleted.
+
+Open **Settings** in the top bar for Theme and the Markdown syntax that
+Preview renders. Theme is **Light**, **Dark**, or **System**. System follows
+the operating system.
 
 ## Save and recover a deleted Note
 
-Nota saves edits automatically after a short idle period and flushes pending
-edits during orderly shutdown. Check the editor's Save Status before you
-close the app if it reports a save error. A failed shutdown save keeps the
-window open so you can retry. On Windows, `Ctrl+S` also retries the save.
+Nota saves edits automatically after a short idle period. It also saves when
+the window closes. The right end of the footer shows the Save Status. A
+failed save at close keeps the window open so you can try again.
 
-Open a Note's actions menu and choose **Move to recently deleted**. Confirm
-with **Move**. The confirmation names the Note. Choose **Cancel** to keep
-the Note active.
+Choose the trash button below the Note Title. The confirmation names the Note.
+Choose **Move** to move it to Recently Deleted, or **Cancel** to keep it.
 
-Open **Notes**, then expand **Recently deleted** below the active Note List.
-Its header shows the deleted count. Scroll the drawer if the section is
-below the visible list.
+Open **Notes**, then choose **Recently deleted** below the Note List. The
+button shows the deleted count. Scroll the drawer if the section is below the
+visible list.
 
-Choose **Restore** beside a deleted Note to return it to the active collection.
-The adjacent **Delete** asks for confirmation before it permanently removes
-that Note. Choose **Cancel** to leave the Note in Recently Deleted. Below the
-deleted rows, **Clear All** on Linux or **Clear all** on Windows asks for
-confirmation before permanently clearing every deleted Note. Cancel leaves
-them in place.
-The clear action is hidden when the section is empty.
+- **Restore** returns a deleted Note to the active collection.
+- **Delete** asks for confirmation, then permanently removes that Note.
+- **Clear All** asks for confirmation, then permanently removes every deleted
+  Note. It appears only when the section has Notes.
 
-To preserve Notes before permanently removing them, choose **Backup / Export**.
-That file includes active Notes and Recently Deleted.
+To keep a copy before you remove Notes permanently, choose **Save backup**.
+That file includes Recently Deleted.
 
-## Export a notebook
+## Save a backup
 
 1. Open **Notes**, then **Backup** in the drawer footer.
-2. Choose **Backup / Export**. On Windows, the item is **Backup / Export…**.
+2. Choose **Save backup**.
 3. Save the JSON file. The suggested name is `nota-backup-YYYY-MM-DD.json`.
-4. Keep that file outside the live application data directory if you want a
+4. Keep that file outside the application data directory if you want a
    separate recovery copy.
 
-**Backup / Export** writes one complete notebook. The file contains active
-Notes, Recently Deleted, Theme, and a new Backup Health time. It does not
-contain window dimensions, the Preview cache, or edit history. After the file
-is written, Nota stores that same Backup Health time locally. The indicator
-does not check that the file still exists.
+**Save backup** writes one complete notebook. The file contains active Notes,
+Recently Deleted, Theme, and a new Backup Health time. It does not contain the
+window size or edit history.
 
-## Import or restore a notebook
+After the file is written, Nota stores that same Backup Health time locally.
+The drawer footer and the Backup panel show it. The indicator does not check
+that the file still exists.
+
+## Restore from a backup
 
 1. Open **Notes**, then **Backup**.
-2. Choose **Import / Restore**. On Windows, the item is **Import / Restore…**.
+2. Choose **Restore from backup**.
 3. Select the JSON file and read the confirmation.
-4. Choose the named action to apply the file, or choose **Cancel** to leave
-   the notebook unchanged.
+4. Choose the named action to apply the file, or **Cancel** to leave the
+   notebook unchanged.
 
 Nota chooses the confirmation from the file.
 
-- A notes-only Backup always combines notes. New identities are added.
+- A notes-only Backup always combines Notes. New identities are added.
   Matching identities are replaced. A matching Note in Recently Deleted
   returns to the active collection. Other Notes stay. Theme and Backup Health
   stay as they are.
 - A complete notebook replaces the notebook only when the active collection
-  and Recently Deleted are both empty, and Storage Recovery is not open.
-  Restore applies the file's active Notes, Recently Deleted, Theme, and
-  Backup Health. If the file has no Backup Health, restore clears the local
+  and Recently Deleted are both empty, and Storage Recovery is not open. The
+  restore applies the file's active Notes, Recently Deleted, Theme, and Backup
+  Health. If the file has no Backup Health, the restore clears the local
   Backup Health.
 - A complete notebook opened into a notebook that already has Notes, or
   opened during Storage Recovery, combines only the active Notes from the
@@ -102,56 +116,62 @@ Nota chooses the confirmation from the file.
   applied.
 
 An older `noter.flat_collection` file and an older `noter.desktop_transition`
-file follow the same choices. Keep the original export until you have checked
+file follow the same choices. Keep the original file until you have checked
 the notebook and reopened Nota.
 
-On Windows, open a separate empty profile with `--data-dir` when you want an
-exact restore without changing the current notebook. See [the Windows guide](windows.md#keep-verification-separate-from-personal-notes).
-On Linux, use a separate XDG data directory as described in
-[Contributing](../CONTRIBUTING.md#use-an-isolated-profile).
+To try a restore without changing your notebook, start Nota on a separate
+empty profile:
+
+```sh
+nota --data-dir /absolute/path/to/an/empty/folder
+```
 
 ## Restore a browser-era collection
 
-Use a complete notebook JSON exported by a legacy browser build, or import a
-notes-only Backup with **Import / Restore**. Follow [Import or restore a notebook](#import-or-restore-a-notebook).
-Native Nota cannot read a browser profile's LocalStorage directly.
+Use a complete notebook JSON exported by a legacy browser build, or a
+notes-only Backup, with **Restore from backup**. Follow
+[Restore from a backup](#restore-from-a-backup). Nota cannot read a browser
+profile's LocalStorage directly.
 
 ## Recover unreadable saved data
 
-When Nota cannot parse its current collection, it shows Storage Recovery and
-keeps normal editing disabled. Linux offers these actions:
+When Nota cannot read its saved collection, it opens Storage Recovery. The
+panel shows the reason and blocks editing until one action succeeds. It has no
+close button, and Escape does nothing.
 
 - **Restore Previous Snapshot** restores the last valid active and Recently
-  Deleted pair, when a valid snapshot exists.
-- **Start Empty** preserves the corrupt payload in a quarantine file and
-  starts an empty collection.
-- **Import / Restore** opens the same import flow. A complete notebook
-  imported here combines its active Notes. It does not replace the notebook.
+  Deleted pair. It is disabled when no valid snapshot exists.
+- **Restore from backup** opens the same flow as the Backup panel. A complete
+  notebook restored here combines its active Notes. It does not replace the
+  notebook.
+- **Start Empty** starts an empty collection.
 
-Windows opens a recovery dialog with **Restore previous**, **Start empty**,
-and **Close Nota**. To recover from a file on Windows, first choose
-**Start empty**, confirm, then use **Import / Restore**. Both platforms
-preserve the unreadable collection in a quarantine file before replacing it
-during recovery.
-
-A Previous Snapshot is one recovery copy, not a full edit history.
+Each action first copies the unreadable collection to a quarantine file in the
+same directory. A Previous Snapshot is one recovery copy, not a full edit
+history.
 
 ## Storage and Preview
 
-Linux data lives under `$XDG_DATA_HOME/net.astrazds.Nota`, or
-`~/.local/share/net.astrazds.Nota` when `XDG_DATA_HOME` is unset. Windows uses
-`%LOCALAPPDATA%\net.astrazds.Nota`, unless you supply `--data-dir`.
-On Linux, Nota migrates a predecessor `net.astrazds.Noter` or `noter`
-directory only when the canonical directory is absent. A failed migration
-is reported instead of silently using the predecessor directory. Windows
-opens its selected path directly without this directory migration.
+Nota stores its data in one directory:
 
-Each open session holds an exclusive `profile.lock`. A second writer cannot
-open the same profile. On Linux, an ordinary second launch activates the
-existing window through the desktop session. Close Nota before copying or
-editing its profile files.
+| System | Directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\net.astrazds.Nota` |
+| Linux | `$XDG_DATA_HOME/net.astrazds.Nota`, or `~/.local/share/net.astrazds.Nota` when `XDG_DATA_HOME` is unset |
+| macOS | `~/Library/Application Support/net.astrazds.Nota` |
 
-Nota does not encrypt its collection or Backup files. Preview blocks scripts,
-remote images, and network resource loads. Activating an allowed web or email
-link opens the system handler, whose network and privacy behavior is separate.
-See [the privacy policy](../PRIVACY.md) for details.
+`--data-dir` with an absolute path selects a different directory. **About
+Nota** in the **Notes** drawer footer shows the directory in use.
+
+Nota moves a predecessor `net.astrazds.Noter` or `noter` directory to the
+current name only when the current directory is absent. A failed move is
+reported, and Nota does not start on the predecessor directory.
+
+Each open window holds an exclusive `profile.lock`. A second Nota cannot open
+the same directory, and it exits with a message. Close Nota before you copy or
+edit its files.
+
+Nota does not encrypt its collection or Backup files. Preview shows raw HTML
+as text and does not load remote images. A web or email link opens the system
+handler only when you click it. The handler's network and privacy behavior is
+separate. See [the privacy policy](../PRIVACY.md) for details.

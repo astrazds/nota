@@ -5,30 +5,45 @@ Read the selected Markdown Note in Preview or beside its Writing Surface.
 ## Sub-features
 
 - `mode-write` keeps the editable title and body available.
-- `mode-preview` shows a script-blocked WebKit body under the shared native title and metadata.
-- `mode-split` shows editor and Preview side by side, or stacked at compact widths.
-- `markdown-help` opens and closes the syntax reference.
-- `compact-navigation` switches between Notes and the editor in compact windows.
+- `mode-preview` renders the body under the shared title and metadata.
+- `mode-split` shows the editor and Preview side by side, or stacked in a compact window.
+- `preview-policy` shows raw HTML as text and opens only allowed links.
+- `markdown-help` shows the syntax reference in **Settings**.
+- `drawer-overlay` opens **Notes** over the editor without moving the column.
 
-## How to get to it (user POV)
+## Headless tests
 
-- Choose Write, Preview, or Split in the editor footer.
-- Open the top-bar Settings control (sliders icon; tooltip **Settings**) and choose **Markdown help**.
-- Open Notes to reveal the drawer. Selecting a Note closes it.
+- `a_nonempty_profile_opens_in_preview_without_repeating_the_title`
+- `split_puts_preview_beside_the_editor_and_below_it_in_a_compact_window`
+- `preview_shows_raw_html_as_text_and_opens_only_allowed_links`
+- `settings_lists_the_markdown_syntax_and_closes_on_escape`
+- `the_window_uses_notas_paper_palette_and_font_families`
 
-## Driving it with CUA
+## Live run
 
-Preconditions: Select the synthetic `verify` Note from [Writing](writing.md). Use the default build with preview-webkit.
+Select a synthetic Note with a heading, a list, a table, a link, and a code
+block.
 
-- Write. Click Write from the latest screenshot. Require the editable title and body plus the formatting toolbar.
-- Preview. Click Preview. Require the native title Entry (still editable), formatting toolbar gone, and the Markdown body rendered in Preview. Metadata `#tag` / **+** remain under the title. Capture the entire window. Do not treat WebKit as rendering a second title heading.
-- Split. In a wide window, click Split. Require both views of the same Note, equally divided editor space, and one footer. Edit the body using key events and require Preview to update.
-- Help. Click the Settings sliders → **Markdown help**. Require the **Markdown syntax** dialog with examples, then click **Close** or send `Escape`. Require focus to return to the app.
-- Compact. Drag the native window's edge using `notaTab.drag([x1,y1], [x2,y2])` from observed bounds. At widths up to 560px, require Split to stack both panes. Open Notes and require the drawer to fill the window (**Close notes** / scrim / Escape dismiss it). Select the Note and confirm its edits survive navigation.
-- Proof. Save a screenshot for each mode and any compact state. Inspect title origins, line measure, footer alignment, clipping, and focus. Restore the window size after the check.
+- **Write.** Choose **Write** in the footer. Require the editable title and
+  body and the formatting buttons.
+- **Preview.** Choose **Preview**. Require the rendered body, no formatting
+  buttons, and the title still editable. Require no second copy of the title
+  when the body starts with a matching `#` heading.
+- **Split.** In a wide window, choose **Split**. Require two equal panes and
+  one footer. Type in the editor and require Preview to follow.
+- **Compact.** Narrow the window to 560 pixels or less. Require the editor
+  above Preview. Open **Notes** and require the drawer to fill the width.
+- **Settings.** Choose **Settings**. Require **Theme** and **Markdown syntax**.
+  Press Escape and require focus back on the **Settings** button.
+- **Themes.** Repeat Preview and Split in Light and Dark.
+- **Proof.** Save a screenshot of each mode and size. Inspect the title
+  position, the line measure, the footer, clipping, and focus.
 
 ## Gotchas
 
-- Opening the drawer must not move the reading column. Closing it restores the previous editor focus.
-- Broadway does not exercise native GPU rendering. A WebKit or portal failure cannot be reported as a passing Preview.
-- Avoid activating external links during this local fixture. Such links invoke the system handler.
+- Opening the drawer must not move the reading column. Closing it returns
+  focus to the control that had it.
+- A link click opens the system browser or mail app. Avoid it in a local
+  fixture, or use a harmless address.
+- Preview headings use Gelasio. That is recorded in ADR-0013 and is not a
+  defect.

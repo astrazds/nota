@@ -1,26 +1,25 @@
 /target
-/node_modules
 /dist
-/build
-/build-aux/.tool-cache
-__pycache__/
 /.scratch
-/.playwright-cli
-/test-results
-/playwright-report
-.ui-review/
+/.audit
 
-# Local AI agent configuration, state, and generated artifacts.
-# Keep shared CONTEXT.md and docs/agents guidance versioned.
+# Local agent and editor state. The shared guidance is tracked: AGENTS.md,
+# CLAUDE.md, CONTEXT.md, docs/agents/, and the skills named below.
 /.agent
 /.agents
 /.aider*
-/.claude
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/verify/
 /.cline
 /.codex
 /.continue
 /.copilot
-/.cursor
+/.cursor/*
+!/.cursor/skills/
+/.cursor/skills/*
+!/.cursor/skills/poteto/
 /.gemini
 /.grok
 /.impeccable
@@ -34,13 +33,6 @@ __pycache__/
 /.windsurf
 /.mcp.json
 /.mcp.local.json
-AGENTS.md
 AGENTS.local.md
 AGENTS.override.md
 CLAUDE.local.md
-
-# skills.sh copies and lockfile; canonical local skills live in .agents/skills.
-/skills
-/agent
-/data/skills
-/skills-lock.json

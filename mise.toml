@@ -5,10 +5,6 @@ rust = "1.100.1"
 description = "Install Rust verification components"
 run = "rustup component add rustfmt clippy"
 
-[tasks."clippy:core"]
-description = "Lint the toolkit-independent core"
-run = "cargo clippy -p nota-core --all-targets --all-features --locked -- -D warnings"
-
 [tasks."test:core"]
 description = "Test the toolkit-independent core and compatibility fixtures"
 run = "cargo test -p nota-core --all-features --locked"
@@ -37,7 +33,6 @@ run = "cargo doc --workspace --all-features --no-deps --locked"
 description = "Run every check that CI runs"
 run = [
   "mise run fmt",
-  "mise run check",
   "mise run clippy",
   "mise run test",
 ]

@@ -1,5 +1,5 @@
 ---
-name: verify-nota
+name: verify
 description: Verify Nota's interface after a behavior or visual change. Use for headless interface tests, an isolated live launch, keyboard and pointer workflows, persistence proof, and screenshots.
 ---
 

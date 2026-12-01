@@ -15,11 +15,11 @@ Start with the guide that matches your task:
 | Prepare screenshots, icons, or external copy | [Brand toolkit](brand-toolkit.md) |
 | Use the current logo and platform icon assets | [Focus logo](brand-toolkit.md#application-icon-assets) |
 | Find the reason for an architectural choice | [Decision records](adr/README.md) |
-| Drive the running app with an isolated profile | [Verification procedure](../.agents/skills/verify-nota/SKILL.md) |
+| Drive the running app with an isolated profile | [Verification procedure](../.claude/skills/verify/SKILL.md) |
 | Understand local storage and network behavior | [Privacy](../PRIVACY.md) |
 | Report a vulnerability | [Security](../SECURITY.md) |
 
-Agent workflows use [domain guidance](agents/domain.md), the
+Agents start at [AGENTS.md](../AGENTS.md). Agent workflows use [domain guidance](agents/domain.md), the
 [GitHub issue tracker](agents/issue-tracker.md), and the
 [triage label vocabulary](agents/triage-labels.md).
 

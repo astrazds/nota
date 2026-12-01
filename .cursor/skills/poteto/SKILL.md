@@ -38,4 +38,3 @@ Follow [CONTRIBUTING.md](../../../CONTRIBUTING.md) for checkout, verification, a
 - Never touch a live checkout that has uncommitted edits.
 - Create no stray folders. List every directory you create.
 
-`.cursor/` is gitignored for local editor state. This file is the tracked exception. Stage updates with `git add -f`.

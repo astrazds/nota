@@ -203,7 +203,7 @@ every platform.
 
 | Task | What it runs |
 | --- | --- |
-| `mise run verify` | Format check, `cargo check`, Clippy with `-D warnings`, and all workspace tests |
+| `mise run verify` | Format check, Clippy with `-D warnings`, and all workspace tests |
 | `mise run test:core` | The `nota-core` tests only |
 | `mise run dev` | The app from source |
 | `mise run package` | The release build and the package for the host |
@@ -218,6 +218,6 @@ still need a live run.
 CI runs `mise run verify` and `mise run package` on Windows, Ubuntu, and
 macOS, and uploads each package.
 
-Use the [verification procedure](../.agents/skills/verify-nota/SKILL.md) for
+Use the [verification procedure](../.claude/skills/verify/SKILL.md) for
 isolated live runs and persistence proof. Development prerequisites are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -37,7 +37,8 @@ writes them into the toolkit theme. Use an existing role before you add a
 color.
 
 Reserve red for destructive actions and errors, and green for success
-feedback. A selected Note must also have a cue that is not color alone.
+feedback. A selected Note must also have a cue that is not color alone. The
+selected row in the Note List carries a bar on its left edge.
 
 ## Typography and reading measure
 
@@ -133,7 +134,6 @@ discoverable without hover.
 
 Known gaps:
 
-- The selected Note row is marked by its background color alone.
 - A selected button does not report its selected state to assistive
   technology.
 - A panel does not report a dialog role.

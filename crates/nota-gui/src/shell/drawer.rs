@@ -63,7 +63,13 @@ impl Shell {
                 .id(SharedString::from(format!("note-{id}")))
                 .v_flex()
                 .p_3()
-                .when(self.loaded == Some(id), |row| row.bg(cx.theme().accent))
+                // The bar marks the selected Note without relying on color alone.
+                // Every row reserves its width, so the text does not shift.
+                .border_l_4()
+                .border_color(transparent_black())
+                .when(self.loaded == Some(id), |row| {
+                    row.bg(cx.theme().accent).border_color(cx.theme().ring)
+                })
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)

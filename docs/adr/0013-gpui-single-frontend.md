@@ -543,8 +543,6 @@ Open in phase 6:
   its state, and a panel has no dialog role.
 - No input method was tried. The spike showed that the editor draws Japanese
   text and did not test composing.
-- The selected Note row is marked by color alone, which DESIGN.md does not
-  allow.
 - The interface was never run on a Linux or macOS desktop.
 
 ## Risks

@@ -320,8 +320,21 @@ Done: Backup.
 
 Open in this slice: the native file dialogs were not opened in a live run.
 
+Done: Storage Recovery.
+
+- A recovery panel opens when `Frame::recovery` is set. It has no dismiss.
+  It offers **Restore Previous Snapshot**, **Restore from backup**, and
+  **Start Empty**, and shows the reason the collection could not be read.
+- **Restore Previous Snapshot** is disabled when no snapshot exists. Focus
+  starts on it, or on **Restore from backup** when it is disabled.
+- A confirmation draws above the recovery panel. Cancelling a restore
+  returns to the panel.
+- Headless tests cover all three actions, the blocked window, Escape doing
+  nothing, and the quarantined corrupt bytes. In a live run, closing the app
+  during recovery left the corrupt file unchanged.
+
 Remaining slices: Quick Capture
-and focus; Storage Recovery; Settings, Theme, and Markdown
+and focus; Settings, Theme, and Markdown
 help; Global Notification.
 
 ## Risks

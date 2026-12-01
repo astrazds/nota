@@ -4,16 +4,20 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use nota_app::command::Command;
+use nota_app::frame::FrameRecovery;
 
 use super::Shell;
 
 type Dismiss = fn(&mut Shell, &mut Window, &mut Context<Shell>);
 
 impl Shell {
-    /// The one modal that is open, if any. A confirmation wins over the Backup panel.
+    /// The one modal that is open, if any. A confirmation wins over Storage
+    /// Recovery, and Storage Recovery wins over the Backup panel.
     pub(super) fn modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.frame.confirm.is_some() {
             self.confirmation(cx)
+        } else if let Some(recovery) = self.frame.recovery.as_ref() {
+            Some(self.recovery_panel(recovery, cx))
         } else if self.backup_open {
             Some(self.backup_panel(cx))
         } else {
@@ -22,7 +26,7 @@ impl Shell {
     }
 
     pub(super) fn modal_is_open(&self) -> bool {
-        self.frame.confirm.is_some() || self.backup_open
+        self.frame.confirm.is_some() || self.frame.recovery.is_some() || self.backup_open
     }
 
     /// Covers the window, keeps Tab inside the panel, and dismisses on Escape.
@@ -91,6 +95,57 @@ impl Shell {
             .child(Label::new(prompt.body.clone()))
             .child(buttons);
         Some(self.modal_frame("confirm", dismiss, content, cx))
+    }
+
+    /// Shown while the saved collection cannot be read. It has no dismiss: editing
+    /// stays blocked until one action succeeds. Focus starts on the safest action.
+    fn recovery_panel(&self, recovery: &FrameRecovery, cx: &mut Context<Self>) -> AnyElement {
+        let restore_previous = Button::new("restore-previous")
+            .label("Restore Previous Snapshot")
+            .disabled(!recovery.can_restore_previous)
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.dispatch(Command::RestorePrevious, window, cx);
+            }));
+        let restore_backup = Button::new("recovery-restore-backup")
+            .label("Restore from backup")
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.restore_backup(window, cx);
+            }));
+        let (restore_previous, restore_backup) = if recovery.can_restore_previous {
+            (
+                restore_previous.track_focus(&self.modal_focus),
+                restore_backup,
+            )
+        } else {
+            (
+                restore_previous,
+                restore_backup.track_focus(&self.modal_focus),
+            )
+        };
+        let content = div()
+            .child(
+                Label::new("Nota could not read the saved collection")
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
+            .child(Label::new(
+                "Restore the Previous Snapshot, restore from a backup, or start empty. Editing stays blocked until you choose a path.",
+            ))
+            .child(Label::new(recovery.reason.clone()).text_sm())
+            .child(
+                div()
+                    .v_flex()
+                    .gap_2()
+                    .child(restore_previous)
+                    .child(restore_backup)
+                    .child(
+                        Button::new("start-empty")
+                            .label("Start Empty")
+                            .on_click(cx.listener(|shell, _, window, cx| {
+                                shell.dispatch(Command::StartEmpty, window, cx);
+                            })),
+                    ),
+            );
+        self.modal_frame("recovery", |_, _, _| {}, content, cx)
     }
 
     /// Backup Health with the two file actions. Focus starts on Close.

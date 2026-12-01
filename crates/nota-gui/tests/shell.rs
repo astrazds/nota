@@ -657,3 +657,116 @@ fn restore_from_backup_previews_the_file_and_restores_an_empty_notebook(cx: &mut
     assert_eq!(row_titles(&shell, cx), ["Release plan", "日本語 📝"]);
     assert_eq!(deleted_count(&shell, cx), 1);
 }
+
+/// A profile whose current collection is unreadable.
+fn corrupt_profile(with_previous: bool) -> tempfile::TempDir {
+    use nota_app::storage::{CollectionEnvelope, NativeStore};
+    let profile = tempfile::tempdir().unwrap();
+    if with_previous {
+        let store = NativeStore::at(profile.path());
+        let previous = nota_app::Note::new("Previous".into(), "safe".into());
+        store
+            .save_collection(&CollectionEnvelope::new(vec![previous], vec![]))
+            .unwrap();
+        store.save_collection(&CollectionEnvelope::empty()).unwrap();
+    }
+    std::fs::write(profile.path().join("collection.json"), b"{broken").unwrap();
+    profile
+}
+
+fn quarantined(profile: &Path) -> Vec<Vec<u8>> {
+    std::fs::read_dir(profile)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("collection.corrupt-")
+        })
+        .map(|entry| std::fs::read(entry.path()).unwrap())
+        .collect()
+}
+
+#[gpui_kit::test]
+fn storage_recovery_blocks_the_window_until_the_previous_snapshot_is_restored(
+    cx: &mut TestAppContext,
+) {
+    let profile = corrupt_profile(true);
+    let (window, shell) = open_shell(profile.path(), cx);
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("restore-previous").focused(), Some(true));
+        let painted = painted_in(window, cx, "recovery");
+        assert!(
+            painted.contains(&"Nota could not read the saved collection".to_string()),
+            "{painted:?}"
+        );
+        let behind = window.find("new-note").bounds().center();
+        window.pointer_down(behind, MouseButton::Left, cx);
+        window.pointer_up(behind, MouseButton::Left, cx);
+        window.press("escape", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("restore-previous").is_some());
+        window.click("restore-previous", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Previous"]);
+    act(cx, window, |window, _| {
+        assert!(window.try_find("restore-previous").is_none());
+    });
+    assert_eq!(quarantined(profile.path()), [b"{broken".to_vec()]);
+}
+
+#[gpui_kit::test]
+fn storage_recovery_without_a_snapshot_starts_empty_and_keeps_the_corrupt_bytes(
+    cx: &mut TestAppContext,
+) {
+    let profile = corrupt_profile(false);
+    let (window, shell) = open_shell(profile.path(), cx);
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("restore-previous").disabled(), Some(true));
+        assert_eq!(window.find("recovery-restore-backup").focused(), Some(true));
+        window.click("restore-previous", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("start-empty").is_some());
+        window.click("start-empty", cx);
+    });
+    assert!(row_titles(&shell, cx).is_empty());
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("start-empty").is_none());
+        window.click("new-note", cx);
+    });
+    assert_eq!(row_titles(&shell, cx).len(), 1, "editing works again");
+    assert_eq!(quarantined(profile.path()), [b"{broken".to_vec()]);
+}
+
+#[gpui_kit::test]
+fn a_backup_can_be_restored_from_storage_recovery(cx: &mut TestAppContext) {
+    let profile = corrupt_profile(false);
+    let backups = tempfile::tempdir().unwrap();
+    let backup = fixture_backup(backups.path());
+    let (window, shell) = open_shell(profile.path(), cx);
+    act(cx, window, |window, cx| {
+        window.click("recovery-restore-backup", cx);
+    });
+    cx.simulate_path_prompt_response(move |_| Some(vec![backup]));
+    cx.run_until_parked();
+    act(cx, window, |window, cx| window.click("confirm-cancel", cx));
+    act(cx, window, |window, cx| {
+        assert!(
+            window.try_find("start-empty").is_some(),
+            "Cancel returns to recovery"
+        );
+        window.click("recovery-restore-backup", cx);
+    });
+    let backup = backups.path().join("backup.json");
+    cx.simulate_path_prompt_response(move |_| Some(vec![backup]));
+    cx.run_until_parked();
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    assert_eq!(row_titles(&shell, cx), ["Release plan", "日本語 📝"]);
+    act(cx, window, |window, _| {
+        assert!(window.try_find("start-empty").is_none());
+    });
+    assert_eq!(quarantined(profile.path()), [b"{broken".to_vec()]);
+}

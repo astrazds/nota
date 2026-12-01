@@ -20,7 +20,7 @@ xtask (packaging, depends on none of them)
   inventory. It depends on `nota-core` only.
 - `nota-gui` owns the window, widgets, input, focus, file dialogs, theme, and
   fonts. It builds the `nota` binary. It reaches the rest only through
-  `nota_app::Session`.
+  `nota_app::session::Session`.
 - `xtask` packages the release binary for the host platform.
 
 The workspace forbids unsafe Rust.

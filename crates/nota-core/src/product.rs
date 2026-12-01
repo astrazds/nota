@@ -26,7 +26,7 @@ pub fn delete_prompt(title: &str) -> Prompt {
 pub fn permanent_delete_prompt() -> Prompt {
     Prompt {
         title: "Delete this note permanently?".to_string(),
-        body: "This cannot be undone. Use Backup / Export in the Backup menu first if you want to keep a copy.".to_string(),
+        body: "This cannot be undone. Choose Save backup in the Backup panel first if you want to keep a copy.".to_string(),
         action: "Delete".to_string(),
     }
 }

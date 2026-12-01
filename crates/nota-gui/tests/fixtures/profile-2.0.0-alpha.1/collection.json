@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "notes": [
+    {
+      "id": "09a32e15-51e2-4cd4-8acb-c64b4d9de5e4",
+      "title": "Release plan",
+      "content": "# Release plan\n\n- [ ] Ship café ☕\n",
+      "created": "2026-12-01T05:13:48.912639600Z",
+      "last_modified": "2026-12-01T05:13:48.912639600Z",
+      "tags": [
+        "Work"
+      ],
+      "is_pinned": true
+    },
+    {
+      "id": "ecfe61d4-dd6b-45f3-b4eb-98dbe22782c1",
+      "title": "日本語 📝",
+      "content": "本文 😀\n",
+      "created": "2026-12-01T05:13:48.912671800Z",
+      "last_modified": "2026-12-01T05:13:48.912671800Z",
+      "tags": [],
+      "is_pinned": false
+    }
+  ],
+  "recently_deleted_notes": [
+    {
+      "id": "492c3e07-9786-4361-8050-e5474344547d",
+      "title": "Old draft",
+      "content": "gone",
+      "created": "2026-12-01T05:13:48.912672100Z",
+      "last_modified": "2026-12-01T05:13:48.912672100Z",
+      "tags": [],
+      "is_pinned": false
+    }
+  ]
+}

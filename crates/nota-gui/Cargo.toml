@@ -1,0 +1,36 @@
+[package]
+name = "nota-gui"
+version = "2.0.0-alpha.1"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "GPUI frontend for Nota, a local-first Markdown note app"
+
+[[bin]]
+name = "nota"
+path = "src/main.rs"
+
+[dependencies]
+futures = "0.3.31"
+gpui-kit = "=0.12.0"
+nota-app = { path = "../nota-app" }
+uuid = "1.23.1"
+
+# gpui-kit exposes X11 only. Wayland comes from the platform crate of the same snapshot.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui-pre-platform = { version = "=0.3.15", features = ["wayland"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=0.12.0", features = ["test-support"] }
+nota-app = { path = "../nota-app" }
+serde_json = "1.0.149"
+tempfile = "3.23.0"
+
+[lints]
+workspace = true

@@ -17,11 +17,12 @@ pub use nota_core::layout::{Axis, LayoutFrame};
 pub use nota_core::markdown_editing::{
     ByteSelection, MARKDOWN_CHEATSHEET_SECTIONS, MarkdownCommand,
 };
+pub use nota_core::markdown_preview::preview_markdown;
 pub use nota_core::note_discovery::HighlightSegment;
 pub use nota_core::note_list_interaction::{NoteListDisplayState, SEARCH_DEBOUNCE_MS};
 pub use nota_core::note_workspace::FocusIntent;
 pub use nota_core::product::{ProductText, Prompt};
 pub use nota_core::transition::{ThemePreference, TransitionError, export_desktop_transition};
-pub use session::{OpenOptionsJson, Session, SessionError};
+pub use session::{Session, SessionError, SessionOptions};
 
 pub const APPLICATION_ID: &str = "net.astrazds.Nota";

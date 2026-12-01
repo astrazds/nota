@@ -1,269 +1,34 @@
-use std::collections::HashMap;
+use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
-use pulldown_cmark::{CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd, html};
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct PreviewSafetyPolicy;
-
-impl PreviewSafetyPolicy {
-    fn is_safe_url(url: &str) -> bool {
-        let trimmed = url.trim();
-        if trimmed.is_empty() {
-            return true;
-        }
-
-        let normalised = trimmed.to_ascii_lowercase();
-        normalised.starts_with("http://")
-            || normalised.starts_with("https://")
-            || normalised.starts_with("mailto:")
-            || normalised.starts_with('#')
-            || normalised.starts_with('/')
-            || normalised.starts_with("./")
-            || normalised.starts_with("../")
-    }
-
-    fn is_safe_markdown_url(link_type: LinkType, url: &str) -> bool {
-        matches!(link_type, LinkType::Email) || Self::is_safe_url(url)
-    }
-}
-
-pub fn render_markdown_preview(title: &str, content: &str) -> String {
-    PreviewPipeline.render(title, content)
-}
-
-pub fn render_markdown_preview_body(title: &str, content: &str) -> String {
-    PreviewPipeline.render_body(title, content)
-}
-
-pub fn markdown_preview_options() -> Options {
-    let mut options = Options::empty();
-    options.insert(Options::ENABLE_TABLES);
-    options.insert(Options::ENABLE_FOOTNOTES);
-    options.insert(Options::ENABLE_STRIKETHROUGH);
-    options.insert(Options::ENABLE_TASKLISTS);
-    options
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct PreviewPipeline;
-
-impl PreviewPipeline {
-    fn render(self, title: &str, content: &str) -> String {
-        let safe_title = escape_html(title);
-        let body = self.render_body(title, content);
-
-        format!("<h1 class=\"nota-preview-title\">{safe_title}</h1>{body}")
-    }
-
-    fn render_body(self, title: &str, content: &str) -> String {
-        let events = Parser::new_ext(content, markdown_preview_options())
-            .map(escape_user_raw_html)
-            .map(neutralize_unsafe_markdown_urls);
-        let events = suppress_matching_first_content_h1(title, events);
-        let generated_events = render_preview_events(events);
-        let generated_html = render_generated_preview_body_html(generated_events);
-
-        sanitize_preview_html(generated_html)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct GeneratedPreviewHtml(String);
-
-impl GeneratedPreviewHtml {
-    fn into_string(self) -> String {
-        self.0
-    }
-}
-
-fn render_generated_preview_body_html<'a>(
-    events: impl IntoIterator<Item = Event<'a>>,
-) -> GeneratedPreviewHtml {
-    let mut html_output = String::new();
-    html::push_html(&mut html_output, events.into_iter());
-    GeneratedPreviewHtml(html_output)
-}
-
-fn escape_html(input: &str) -> String {
-    input
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-fn escape_user_raw_html(event: Event<'_>) -> Event<'_> {
-    match event {
-        Event::Html(raw_html) | Event::InlineHtml(raw_html) => Event::Text(raw_html),
-        _ => event,
-    }
-}
-
-fn neutralize_unsafe_markdown_urls(event: Event<'_>) -> Event<'_> {
-    match event {
-        Event::Start(Tag::Link {
-            link_type,
-            dest_url,
-            title,
-            id,
-        }) if !PreviewSafetyPolicy::is_safe_markdown_url(link_type, &dest_url) => {
-            Event::Start(Tag::Link {
-                link_type,
-                dest_url: "#".into(),
-                title,
-                id,
-            })
-        }
-        Event::Start(Tag::Image {
-            link_type,
-            dest_url,
-            title,
-            id,
-        }) if !PreviewSafetyPolicy::is_safe_markdown_url(link_type, &dest_url) => {
-            Event::Start(Tag::Image {
-                link_type,
-                dest_url: "#".into(),
-                title,
-                id,
-            })
-        }
-        _ => event,
-    }
-}
-
-fn suppress_matching_first_content_h1<'a>(
-    title: &str,
-    events: impl IntoIterator<Item = Event<'a>>,
-) -> Vec<Event<'a>> {
-    let events: Vec<_> = events.into_iter().collect();
-    let Some(Event::Start(Tag::Heading {
-        level: HeadingLevel::H1,
-        ..
-    })) = events.first()
+/// The Markdown that Preview renders.
+///
+/// The shell shows the Note Title above the body. A leading top-level heading
+/// that repeats the title is left out so the title does not appear twice.
+pub fn preview_markdown<'a>(title: &str, content: &'a str) -> &'a str {
+    let mut events = Parser::new(content).into_offset_iter();
+    let Some((
+        Event::Start(Tag::Heading {
+            level: HeadingLevel::H1,
+            ..
+        }),
+        heading,
+    )) = events.next()
     else {
-        return events;
+        return content;
     };
-
-    let Some(heading_end_index) = events
-        .iter()
-        .position(|event| matches!(event, Event::End(TagEnd::Heading(HeadingLevel::H1))))
-    else {
-        return events;
-    };
-
-    let heading_text = events[1..heading_end_index]
-        .iter()
-        .filter_map(|event| match event {
-            Event::Text(text) | Event::Code(text) => Some(text.as_ref()),
-            _ => None,
-        })
-        .collect::<String>();
-
-    if heading_text.trim() != title.trim() {
-        return events;
-    }
-
-    events
-        .into_iter()
-        .enumerate()
-        .filter_map(|(index, event)| (index > heading_end_index).then_some(event))
-        .collect()
-}
-
-fn render_preview_events<'a>(events: impl IntoIterator<Item = Event<'a>>) -> Vec<Event<'a>> {
-    let mut preview_events = Vec::new();
-    let mut footnote_events = Vec::new();
-    let mut current_footnote = Vec::new();
-    let mut footnote_numbers: HashMap<CowStr<'a>, (usize, usize)> = HashMap::new();
-
-    for event in events {
+    let mut heading_text = String::new();
+    for (event, _) in events {
         match event {
-            Event::Start(Tag::FootnoteDefinition(_)) => {
-                current_footnote.push(event);
-            }
-            Event::End(TagEnd::FootnoteDefinition) if !current_footnote.is_empty() => {
-                current_footnote.push(event);
-                footnote_events.push(std::mem::take(&mut current_footnote));
-            }
-            Event::FootnoteReference(name) => {
-                let next_number = footnote_numbers.len() + 1;
-                let (number, reference_count) = footnote_numbers
-                    .entry(name.clone())
-                    .or_insert((next_number, 0));
-                *reference_count += 1;
-
-                let reference = Event::Html(
-                    format!(
-                        "<sup class=\"footnote-reference\" id=\"fr-{name}-{reference_count}\"><a href=\"#fn-{name}\">[{number}]</a></sup>",
-                        name = escape_html(&name),
-                    )
-                    .into(),
-                );
-
-                if current_footnote.is_empty() {
-                    preview_events.push(reference);
-                } else {
-                    current_footnote.push(reference);
-                }
-            }
-            _ if !current_footnote.is_empty() => {
-                current_footnote.push(event);
-            }
-            _ => {
-                preview_events.push(event);
-            }
+            Event::End(TagEnd::Heading(HeadingLevel::H1)) => break,
+            Event::Text(text) | Event::Code(text) => heading_text.push_str(&text),
+            _ => {}
         }
     }
-
-    preview_events.extend(current_footnote);
-    append_footnotes(&mut preview_events, footnote_events, &footnote_numbers);
-    preview_events
-}
-
-fn append_footnotes<'a>(
-    preview_events: &mut Vec<Event<'a>>,
-    mut footnote_events: Vec<Vec<Event<'a>>>,
-    footnote_numbers: &HashMap<CowStr<'a>, (usize, usize)>,
-) {
-    footnote_events.retain(|events| match events.first() {
-        Some(Event::Start(Tag::FootnoteDefinition(name))) => footnote_numbers
-            .get(name)
-            .is_some_and(|(_, reference_count)| *reference_count > 0),
-        _ => false,
-    });
-    footnote_events.sort_by_key(|events| match events.first() {
-        Some(Event::Start(Tag::FootnoteDefinition(name))) => footnote_numbers
-            .get(name)
-            .map_or(usize::MAX, |(number, _)| *number),
-        _ => usize::MAX,
-    });
-
-    if footnote_events.is_empty() {
-        return;
+    if heading_text.trim() == title.trim() {
+        &content[heading.end..]
+    } else {
+        content
     }
-
-    preview_events.push(Event::Html("<hr><ol class=\"footnotes-list\">\n".into()));
-    for footnote in footnote_events {
-        for event in footnote {
-            match event {
-                Event::Start(Tag::FootnoteDefinition(name)) => {
-                    preview_events.push(Event::Html(
-                        format!("<li id=\"fn-{}\">", escape_html(&name)).into(),
-                    ));
-                }
-                Event::End(TagEnd::FootnoteDefinition) => {
-                    preview_events.push(Event::Html("</li>\n".into()));
-                }
-                _ => preview_events.push(event),
-            }
-        }
-    }
-    preview_events.push(Event::Html("</ol>\n".into()));
-}
-
-fn sanitize_preview_html(generated_html: GeneratedPreviewHtml) -> String {
-    generated_html.into_string()
 }
 
 #[cfg(test)]
@@ -271,115 +36,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn renders_title_safely_and_treats_raw_html_as_text() {
-        let html = render_markdown_preview(
-            "<Unsafe>",
-            "<a onclick=\"alert(1)\" href=\"javascript:alert(1)\">bad</a>\n\n<script>alert(1)</script>",
+    fn a_leading_heading_that_repeats_the_title_is_left_out() {
+        assert_eq!(
+            preview_markdown("Markdown preview tour", "# Markdown preview tour\n\nBody"),
+            "\nBody"
         );
-
-        assert!(html.contains("&lt;Unsafe&gt;"));
-        assert!(html.contains("&lt;a onclick=\"alert(1)\""));
-        assert!(html.contains("href=\"javascript:alert(1)\""));
-        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
-        assert!(!html.contains("<a onclick=\"alert(1)\""));
-        assert!(!html.contains("<script>alert(1)</script>"));
-    }
-
-    #[test]
-    fn markdown_preview_keeps_safe_urls_and_rejects_unsafe_markdown_urls() {
-        let html = render_markdown_preview(
-            "Title",
-            "[safe](https://example.com) [mail](mailto:test@example.com) [unsafe](javascript:alert(1)) ![bad](data:text/html;base64,AAAA)",
+        assert_eq!(
+            preview_markdown("Tour", "\n\n#   Tour  \nBody"),
+            "Body",
+            "blank lines and padding do not hide the match"
         );
-
-        assert!(html.contains("href=\"https://example.com\""));
-        assert!(html.contains("href=\"mailto:test@example.com\""));
-        assert!(!html.contains("javascript:alert"));
-        assert!(!html.contains("data:text/html"));
-    }
-
-    #[test]
-    fn markdown_preview_supports_documented_dialect() {
-        let html = render_markdown_preview(
-            "Title",
-            "| A | B |\n|---|---|\n| 1 | 2 |\n\n~~done~~\n\n- [ ] task",
+        assert_eq!(
+            preview_markdown("Use code", "# Use `code`\n\nBody"),
+            "\nBody"
         );
-
-        assert!(html.contains("<table>"));
-        assert!(html.contains("<del>done</del>"));
-        assert!(html.contains("checkbox"));
+        assert_eq!(preview_markdown("Tour", "Tour\n====\n\nBody"), "\nBody");
+        assert_eq!(preview_markdown("Tour", "# Tour"), "");
     }
 
     #[test]
-    fn markdown_preview_renders_usable_footnotes() {
-        let html = render_markdown_preview("Title", "Footnote[^1]\n\n[^1]: Footnote text");
-
-        assert!(html.contains("class=\"footnote-reference\""));
-        assert!(html.contains("href=\"#fn-1\""));
-        assert!(html.contains("<ol class=\"footnotes-list\">"));
-        assert!(html.contains("<li id=\"fn-1\">"));
-        assert!(html.contains("Footnote text"));
-    }
-
-    #[test]
-    fn markdown_preview_suppresses_matching_first_content_h1() {
-        let html = render_markdown_preview(
-            "Markdown preview tour",
-            "# Markdown preview tour\n\nBody content",
-        );
-
-        assert!(html.contains("<h1 class=\"nota-preview-title\">Markdown preview tour</h1>"));
-        assert!(!html.contains("<h1>Markdown preview tour</h1>"));
-        assert!(html.contains("<p>Body content</p>"));
-    }
-
-    #[test]
-    fn markdown_preview_body_omits_generated_title_but_keeps_title_suppression() {
-        let html = render_markdown_preview_body(
-            "Markdown preview tour",
-            "# Markdown preview tour\n\nBody content",
-        );
-
-        assert!(!html.contains("md:text-2xl"));
-        assert!(!html.contains("<h1>Markdown preview tour</h1>"));
-        assert!(html.contains("<p>Body content</p>"));
-    }
-
-    #[test]
-    fn markdown_preview_body_keeps_safety_policy_on_the_app_render_path() {
-        let html = render_markdown_preview_body(
-            "Title",
-            "<script>alert(1)</script>\n\n[safe](https://example.com) [unsafe](javascript:alert(1))",
-        );
-
-        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
-        assert!(html.contains("href=\"https://example.com\""));
-        assert!(!html.contains("<script>alert(1)</script>"));
-        assert!(!html.contains("javascript:alert"));
-    }
-
-    #[test]
-    fn markdown_preview_body_preserves_non_matching_content_h1() {
-        let html = render_markdown_preview_body("Roadmap", "# Release notes\n\nBody content");
-
-        assert!(!html.contains("md:text-2xl"));
-        assert!(html.contains("<h1>Release notes</h1>"));
-        assert!(html.contains("<p>Body content</p>"));
-    }
-
-    #[test]
-    fn renders_a_link_reference_shaped_list_item() {
-        let html = render_markdown_preview_body("Title", "- [n]:Z\r\n\t\t");
-
-        assert_eq!(html, "<ul>\n<li>");
-    }
-
-    #[test]
-    fn markdown_preview_preserves_non_matching_first_content_h1() {
-        let html = render_markdown_preview("Roadmap", "# Release notes\n\nBody content");
-
-        assert!(html.contains("<h1 class=\"nota-preview-title\">Roadmap</h1>"));
-        assert!(html.contains("<h1>Release notes</h1>"));
-        assert!(html.contains("<p>Body content</p>"));
+    fn other_headings_stay() {
+        let different = "# Release notes\n\nBody";
+        assert_eq!(preview_markdown("Roadmap", different), different);
+        let later = "Intro\n\n# Roadmap\n\nBody";
+        assert_eq!(preview_markdown("Roadmap", later), later);
+        let second_level = "## Roadmap\n\nBody";
+        assert_eq!(preview_markdown("Roadmap", second_level), second_level);
+        let repeated = "# Roadmap\n\n# Roadmap\n";
+        assert_eq!(preview_markdown("Roadmap", repeated), "\n# Roadmap\n");
     }
 }

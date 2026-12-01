@@ -12,32 +12,13 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  windows:
-    runs-on: windows-2025
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v4
-      - uses: Swatinem/rust-cache@v2
-      - name: Install Rust checks
-        run: mise run setup:rust
-      - name: Verify Rust and Windows bindings
-        run: mise run verify
-        env:
-          NOTA_VERIFY_HOST: windows
-      - name: Package Windows app
-        run: mise run package:windows
-      - name: Save Windows package
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nota-windows-x64
-          path: dist/Nota-windows-x64.zip
-          if-no-files-found: error
-
-  check:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -48,43 +29,15 @@ jobs:
       - name: Set up Rust checks
         run: mise run setup:rust
 
+      - name: Install Linux build packages
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes
+          libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev
+          libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
       - name: Verify
         run: mise run verify
-        env:
-          NOTA_VERIFY_HOST: check
-
-  native:
-    # Relm4: https://relm4.org/book/stable/continuous_integration.html
-    # Use the gtk4-rs image so GTK/libadwaita match gnome_50, not Ubuntu LTS.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    container:
-      image: ghcr.io/gtk-rs/gtk4-rs/gtk4:latest
-    env:
-      DISPLAY: ":99.0"
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up repository tools
-        uses: jdx/mise-action@v4
-
-      - name: Set up Rust checks
-        run: mise run setup:rust
-
-      - name: Install WebKitGTK 6
-        run: dnf install --assumeyes webkitgtk6.0-devel
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Verify
-        run: xvfb-run --auto-servernum mise run verify
-        env:
-          NOTA_VERIFY_HOST: native
-
-      - uses: bcomnes/cleanup-xvfb@v1.0.9

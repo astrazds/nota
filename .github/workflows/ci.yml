@@ -31,7 +31,10 @@ jobs:
 
       - name: Install Linux build packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes libxkbcommon-x11-dev
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes
+          libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev
+          libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2

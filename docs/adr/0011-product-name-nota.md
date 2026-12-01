@@ -1,6 +1,6 @@
 # Product, repository, and identifiers are Nota
 
-Status: Active. Browser LocalStorage references below describe legacy builds. Current native imports preserve the stated legacy format identifiers.
+Status: Active. The binary is `nota`. The application id `net.astrazds.Nota` is used on Linux, Windows, and macOS. **Save backup** writes kind `nota.desktop_transition`. Browser LocalStorage references below describe legacy builds. Current native imports preserve the stated legacy format identifiers.
 
 See [the decision index](README.md) and [current architecture](../architecture.md).
 

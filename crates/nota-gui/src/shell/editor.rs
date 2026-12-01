@@ -1,0 +1,256 @@
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, Textarea};
+use gpui_kit::component::text::{MarkdownExtensions, TextView};
+use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use nota_app::command::Command;
+use nota_app::preview::external_navigation_target;
+use nota_app::{Axis, EditorViewMode, MarkdownCommand, Note, preview_markdown};
+
+use super::Shell;
+
+impl Shell {
+    pub(super) fn editor(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(note) = self.frame.selected_note.as_ref() else {
+            return div()
+                .flex_1()
+                .p_4()
+                .child(self.frame.list_body.clone())
+                .into_any_element();
+        };
+        let layout = &self.frame.layout;
+        let split = layout.show_writing && layout.show_preview;
+        let stacked = split && layout.axis == Axis::Vertical;
+        let writing = layout.show_writing.then(|| {
+            div()
+                .id("note-body")
+                .flex_1()
+                .min_w_0()
+                .min_h(px(if stacked {
+                    layout.editor_min_height_px as f32
+                } else {
+                    0.
+                }))
+                .child(Textarea::new(&self.body).aria_label("Note body").h_full())
+                .test_support()
+        });
+        let preview = layout.show_preview.then(|| {
+            div()
+                .id("note-preview")
+                .flex_1()
+                .min_w_0()
+                .min_h(px(if stacked {
+                    layout.preview_min_height_px as f32
+                } else {
+                    0.
+                }))
+                .overflow_y_scroll()
+                .child(preview(note))
+                .test_support()
+        });
+        let formatting = layout.show_writing.then(|| {
+            div()
+                .h_flex()
+                .flex_wrap()
+                .gap_1()
+                .w_full()
+                .max_w(READING_MEASURE)
+                .mx_auto()
+                .children(FORMATTING.map(|(id, label, kind)| {
+                    Button::new(id).label(label).on_click(cx.listener(
+                        move |shell, _, window, cx| {
+                            shell.format(kind, window, cx);
+                        },
+                    ))
+                }))
+        });
+        let panes = div()
+            .id("note-panes")
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .gap(px(layout.split_gap_px as f32))
+            .when(stacked, |panes| panes.flex_col().overflow_y_scroll())
+            .when(!split, |panes| {
+                panes.w_full().max_w(READING_MEASURE).mx_auto()
+            })
+            .children(writing)
+            .children(preview);
+        div()
+            .v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap_3()
+            .p_4()
+            .child(
+                div().w_full().max_w(READING_MEASURE).mx_auto().child(
+                    Input::new(&self.title)
+                        .id("note-title")
+                        .aria_label("Note Title"),
+                ),
+            )
+            .child(self.metadata(note, cx))
+            .children(formatting)
+            .child(panes)
+            .into_any_element()
+    }
+
+    /// Tags, the modification date, and the Note Actions for pinning and Tag editing.
+    fn metadata(&self, note: &Note, cx: &mut Context<Self>) -> impl IntoElement {
+        let id = note.id;
+        let row = div()
+            .h_flex()
+            .flex_wrap()
+            .gap_1()
+            .w_full()
+            .max_w(READING_MEASURE)
+            .mx_auto();
+        if self.frame.editing_tags {
+            let suggestion = self
+                .session
+                .tag_suggestion_labels(&self.tags.read(cx).value())
+                .into_iter()
+                .next();
+            return row
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(&self.tags).id("note-tags").aria_label("Tags")),
+                )
+                .children(suggestion.map(|completed| {
+                    Button::new("accept-tag-suggestion")
+                        .label(completed)
+                        .on_click(cx.listener(|shell, _, window, cx| {
+                            shell.accept_tag_suggestion(window, cx);
+                        }))
+                }))
+                .child(
+                    Button::new("finish-tags")
+                        .label("Done")
+                        .on_click(cx.listener(|shell, _, window, cx| {
+                            shell.dispatch(Command::FinishEditTags, window, cx);
+                        })),
+                );
+        }
+        row.children(note.tags.iter().map(|tag| {
+            let filter = tag.clone();
+            Button::new(SharedString::from(format!("tag-{tag}")))
+                .label(tag.clone())
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    let tag = Some(filter.clone());
+                    shell.dispatch(Command::FilterTag { tag }, window, cx);
+                }))
+        }))
+        .child(
+            Button::new("edit-tags")
+                .label("Edit tags")
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.dispatch(Command::StartEditTags, window, cx);
+                })),
+        )
+        .child(div().flex_1().text_sm().child(note.display_date()))
+        .child(
+            Button::new("toggle-pin")
+                .label(if note.is_pinned {
+                    "Unpin note"
+                } else {
+                    "Pin note"
+                })
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    shell.dispatch(Command::TogglePin { id }, window, cx);
+                })),
+        )
+    }
+
+    pub(super) fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode_button =
+            |id: &'static str, label: &'static str, mode: EditorViewMode, name: &str| {
+                Button::new(id)
+                    .label(label)
+                    .selected(self.frame.view_mode == name)
+                    .on_click(cx.listener(move |shell, _, window, cx| {
+                        shell.dispatch(Command::SetViewMode { mode }, window, cx);
+                    }))
+            };
+        let words = self
+            .frame
+            .selected_note
+            .as_ref()
+            .map(|note| format!("{} words", note.word_count()));
+        div()
+            .h_flex()
+            .gap_3()
+            .p_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(div().flex_1().children(words))
+            .when(self.frame.selected_note.is_some(), |footer| {
+                footer
+                    .child(mode_button(
+                        "mode-write",
+                        "Write",
+                        EditorViewMode::Write,
+                        "write",
+                    ))
+                    .child(mode_button(
+                        "mode-preview",
+                        "Preview",
+                        EditorViewMode::Preview,
+                        "preview",
+                    ))
+                    .child(mode_button(
+                        "mode-split",
+                        "Split",
+                        EditorViewMode::Split,
+                        "split",
+                    ))
+            })
+            .child(
+                div()
+                    .h_flex()
+                    .flex_1()
+                    .justify_end()
+                    .gap_3()
+                    .children(self.error.clone())
+                    .child(self.frame.save_status.clone()),
+            )
+    }
+}
+
+const READING_MEASURE: Pixels = px(600.);
+
+const FORMATTING: [(&str, &str, MarkdownCommand); 8] = [
+    ("format-bold", "Bold", MarkdownCommand::Bold),
+    ("format-italic", "Italic", MarkdownCommand::Italic),
+    ("format-heading", "Heading", MarkdownCommand::Heading),
+    (
+        "format-bullet-list",
+        "Bullet list",
+        MarkdownCommand::BulletList,
+    ),
+    ("format-link", "Link", MarkdownCommand::Link),
+    (
+        "format-strikethrough",
+        "Strikethrough",
+        MarkdownCommand::Strikethrough,
+    ),
+    ("format-task-list", "Task list", MarkdownCommand::TaskList),
+    ("format-table", "Insert table", MarkdownCommand::Table),
+];
+
+/// Renders the Note body. Raw HTML shows as text, and a link opens only on a
+/// click and only when `external_navigation_target` allows its scheme.
+fn preview(note: &Note) -> impl IntoElement {
+    let id = SharedString::from(format!("preview-{}", note.id));
+    let source = preview_markdown(&note.title, &note.content).to_string();
+    TextView::markdown(id, source)
+        .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+        .on_link_click(|url, _, _, cx| {
+            if let Some(target) = external_navigation_target(url, true) {
+                cx.open_url(target.as_str());
+            }
+        })
+}

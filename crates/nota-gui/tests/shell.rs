@@ -330,3 +330,124 @@ fn formatting_tools_show_only_while_the_writing_surface_does(cx: &mut TestAppCon
     })
     .unwrap();
 }
+
+const UNICODE_NOTE: &str = "note-ecfe61d4-dd6b-45f3-b4eb-98dbe22782c1";
+
+fn open_fixture(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Shell>) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();
+    let (window, shell) = open_shell(profile.path(), cx);
+    (profile, window, shell)
+}
+
+/// One user action. Editors report a change when the update ends, so each action is its own update.
+fn act(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    action: impl FnOnce(&mut Window, &mut gpui_kit::App),
+) {
+    cx.update_window(window, |_, window, cx| action(window, cx))
+        .unwrap();
+    cx.run_until_parked();
+}
+
+fn row_titles(shell: &Entity<Shell>, cx: &mut TestAppContext) -> Vec<String> {
+    shell.read_with(cx, |shell, _| {
+        shell
+            .frame()
+            .rows
+            .iter()
+            .map(|row| row.title.clone())
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn search_narrows_the_note_list_and_a_new_note_clears_it(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click("search", cx);
+        window.input("café", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan"]);
+
+    act(cx, window, |window, cx| window.click("new-note", cx));
+    assert_eq!(row_titles(&shell, cx).len(), 3);
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        assert_eq!(window.find("search").value(), Some(""));
+    });
+}
+
+#[gpui_kit::test]
+fn pinned_and_tag_filters_narrow_the_list_and_clear_again(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click("filter-pinned", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan"]);
+    act(cx, window, |window, cx| window.click("filter-all", cx));
+    assert_eq!(row_titles(&shell, cx), ["Release plan", "日本語 📝"]);
+
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        assert!(window.try_find("notes-drawer").is_none());
+        window.click("tag-Work", cx);
+        assert!(window.try_find("notes-drawer").is_some());
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan"]);
+    act(cx, window, |window, cx| {
+        window.click("clear-tag-filter", cx);
+        assert!(window.try_find("clear-tag-filter").is_none());
+    });
+    assert_eq!(row_titles(&shell, cx).len(), 2);
+}
+
+#[gpui_kit::test]
+fn tags_are_edited_with_a_suggestion_and_the_note_can_be_pinned(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    let selected = |cx: &mut TestAppContext| {
+        shell.read_with(cx, |shell, _| shell.frame().selected_note.clone().unwrap())
+    };
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click(UNICODE_NOTE, cx);
+        window.click("edit-tags", cx);
+    });
+    act(cx, window, |window, cx| window.input("wo", cx));
+    act(cx, window, |window, cx| {
+        window.click("accept-tag-suggestion", cx)
+    });
+    assert_eq!(selected(cx).tags, ["Work"]);
+
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("note-tags").value(), Some("Work"));
+        window.click("note-tags", cx);
+        window.press("end", cx);
+        window.input(", Rust", cx);
+    });
+    act(cx, window, |window, cx| window.press("enter", cx));
+    assert_eq!(selected(cx).tags, ["Work", "Rust"]);
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("note-tags").is_none());
+        assert!(window.try_find("tag-Rust").is_some());
+        window.click("toggle-pin", cx);
+    });
+    assert!(selected(cx).is_pinned);
+
+    act(cx, window, |window, cx| {
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+    });
+    let raw = std::fs::read_to_string(profile.path().join("collection.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let note = saved["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|note| note["title"] == "日本語 📝")
+        .unwrap();
+    assert_eq!(note["tags"], serde_json::json!(["Work", "Rust"]));
+    assert_eq!(note["is_pinned"], true);
+}

@@ -1,0 +1,106 @@
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::Input;
+use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use nota_app::command::Command;
+
+use super::Shell;
+
+impl Shell {
+    pub(super) fn drawer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame = &self.frame;
+        let filters = div()
+            .h_flex()
+            .flex_wrap()
+            .gap_1()
+            .child(
+                Button::new("filter-all")
+                    .label("All notes")
+                    .selected(!frame.pinned_only)
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.dispatch(Command::FilterPinned { pinned: false }, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("filter-pinned")
+                    .label("Pinned")
+                    .selected(frame.pinned_only)
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.dispatch(Command::FilterPinned { pinned: true }, window, cx);
+                    })),
+            )
+            .children(frame.active_tag.as_ref().map(|tag| {
+                Button::new("clear-tag-filter")
+                    .label(format!("Clear {tag} filter"))
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.dispatch(Command::FilterTag { tag: None }, window, cx);
+                    }))
+            }));
+        let tag_cleanup = frame.tag_cleanup.as_ref().map(|prompt| {
+            div()
+                .v_flex()
+                .gap_1()
+                .child(prompt.title.clone())
+                .child(div().text_sm().child(prompt.body.clone()))
+                .child(
+                    Button::new("apply-tag-cleanup")
+                        .label(prompt.action.clone())
+                        .on_click(cx.listener(|shell, _, window, cx| {
+                            shell.dispatch(Command::ApplyTagCleanup, window, cx);
+                        })),
+                )
+        });
+        let rows = frame.rows.iter().map(|row| {
+            let id = row.id;
+            div()
+                .id(SharedString::from(format!("note-{id}")))
+                .v_flex()
+                .p_3()
+                .when(self.loaded == Some(id), |row| row.bg(cx.theme().accent))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(row.title.clone()),
+                )
+                .child(div().text_sm().child(row.preview.clone()))
+                .child(
+                    div()
+                        .h_flex()
+                        .gap_2()
+                        .text_xs()
+                        .child(row.date.clone())
+                        .when(row.is_pinned, |meta| meta.child("Pinned")),
+                )
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    shell.dispatch(Command::SelectNote { id }, window, cx);
+                }))
+                .test_support()
+        });
+        div()
+            .id("notes-drawer")
+            .v_flex()
+            .w(px(320.))
+            .h_full()
+            .flex_none()
+            .overflow_y_scroll()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .v_flex()
+                    .gap_2()
+                    .p_3()
+                    .child(Input::new(&self.search).id("search").aria_label("Search"))
+                    .child(filters)
+                    .children(tag_cleanup)
+                    .child(frame.list_title.clone())
+                    .when(frame.rows.is_empty(), |header| {
+                        header.child(div().text_sm().child(frame.list_body.clone()))
+                    }),
+            )
+            .children(rows)
+            .test_support()
+    }
+}

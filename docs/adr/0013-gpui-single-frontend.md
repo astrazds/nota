@@ -258,7 +258,30 @@ Done: Formatting Tools.
 - The buttons have text labels. The bundled icons belong to the visual
   system phase.
 
-Remaining slices: Search, Tags, and Pinned; Quick Capture
+Done: Search, Tags, and Pinned.
+
+- The Notes drawer has Search, the **All notes** and **Pinned** filters, a
+  removable Tag filter, and the Tag cleanup prompt. A pinned row is marked.
+- Note Metadata sits below the Note Title: Tags that filter on click,
+  **Edit tags**, the modification date, and **Pin note**.
+- Tag editing accepts the first matching existing Tag as a suggestion.
+  Enter or **Done** ends editing.
+- The shell is split into `shell.rs` for state and `shell/drawer.rs` and
+  `shell/editor.rs` for views.
+- Headless tests cover Search and its reset on Quick Capture, both filters,
+  Tag editing with a suggestion, pinning, and the saved file.
+
+Open in this slice:
+
+- Search runs on every change. `SEARCH_DEBOUNCE_MS` is unused, because the
+  `Session` call is synchronous. Measure on a large collection before
+  adding a delay.
+- Match Snippets show as plain text. `Frame` rows carry no highlight ranges.
+- The Search Hint is not built.
+- An element is visible to `try_find` only after `test_support()`. A test
+  that asserts absence must also assert presence somewhere.
+
+Remaining slices: Quick Capture
 and focus; delete, Recently Deleted, and confirmations; **Backup / Export**
 and **Import / Restore**; Storage Recovery; Settings, Theme, and Markdown
 help; Global Notification.

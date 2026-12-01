@@ -3,8 +3,8 @@ use std::path::Path;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Bounds, Entity, MouseButton, Point, TestAppContext,
-    VisualTestContext, Window, WindowBounds, WindowOptions, px, size,
+    AnyWindowHandle, AppContext, Entity, MouseButton, Point, TestAppContext, VisualTestContext,
+    Window, px, size,
 };
 use nota_app::session::{Session, SessionOptions};
 use nota_gui::Shell;
@@ -24,17 +24,10 @@ fn open_shell(profile: &Path, cx: &mut TestAppContext) -> (AnyWindowHandle, Enti
     .unwrap();
     let (_, saved) = futures::channel::mpsc::unbounded();
     cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Point::default(),
-                    size: size(px(1180.), px(800.)),
-                })),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| cx.new(|cx| Shell::new(session, saved, window, cx)),
-        )
+        let options = nota_gui::window_options(session.preferences(), cx);
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| Shell::new(session, saved, window, cx))
+        })
         .unwrap()
     })
 }
@@ -989,4 +982,46 @@ fn the_window_uses_notas_paper_palette_and_font_families(cx: &mut TestAppContext
         assert_eq!(cx.theme().font_family.as_ref(), "Source Sans 3");
         assert_eq!(cx.theme().mono_font_family.as_ref(), "Source Code Pro");
     });
+}
+
+#[gpui_kit::test]
+fn the_window_reopens_at_the_size_it_was_closed_at(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    let viewport = |cx: &mut TestAppContext, window: AnyWindowHandle| {
+        cx.update_window(window, |_, window, _| window.viewport_size())
+            .unwrap()
+    };
+    assert_eq!(
+        viewport(cx, window),
+        size(px(1180.), px(760.)),
+        "the default size"
+    );
+
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(900.), px(640.)));
+    cx.run_until_parked();
+    act(cx, window, |window, cx| {
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+    });
+    cx.update_window(window, |_, window, _| window.remove_window())
+        .unwrap();
+    drop(shell);
+    cx.run_until_parked();
+
+    let (reopened, _shell) = open_shell(profile.path(), cx);
+    assert_eq!(viewport(cx, reopened), size(px(900.), px(640.)));
+}
+
+#[gpui_kit::test]
+fn a_stored_window_size_that_is_too_small_is_raised(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    std::fs::write(
+        profile.path().join("preferences.json"),
+        r#"{"theme":"light","window_width":10,"window_height":-5}"#,
+    )
+    .unwrap();
+    let (window, _shell) = open_shell(profile.path(), cx);
+    let viewport = cx
+        .update_window(window, |_, window, _| window.viewport_size())
+        .unwrap();
+    assert_eq!(viewport, size(px(360.), px(400.)));
 }

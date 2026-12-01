@@ -1,8 +1,8 @@
 # Run Nota on Windows
 
 Nota on Windows is the same GPUI app as on Linux and macOS. The Windows
-package is an unsigned x64 ZIP. It has no installer, no updater, and no
-application icon.
+package is an unsigned x64 ZIP. It has no installer and no updater. The
+executable embeds the Nota icon.
 
 ## Run the packaged app
 

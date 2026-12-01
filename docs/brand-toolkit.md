@@ -279,7 +279,7 @@ Keep these assets in sync when the mark changes:
 - `assets/icons/nota-16.png`, `nota-32.png`, `nota-48.png`, and `favicon.ico`: browser favicon rasters generated from the favicon-safe source.
 - `assets/icons/apple-touch-icon.png`, `nota-192.png`, `nota-512.png`, `nota-maskable-192.png`, and `nota-maskable-512.png`: platform install rasters generated from the app and maskable sources.
 - `assets/icons/nota-1024.png`: large app tile export.
-- `assets/icons/nota.ico`: Windows icon raster with 16, 20, 24, 32, 40, 48, 64, 128, and 256px entries. The current package does not embed it, and the window has no application icon.
+- `assets/icons/nota.ico`: Windows icon raster with 16, 20, 24, 32, 40, 48, 64, 128, and 256px entries. `crates/nota-gui/build.rs` embeds this file in the Windows executable. The macOS package builds `Nota.icns` from `assets/icons/nota-1024.png`.
 
 The Apple touch export uses the opaque maskable source so the device can apply
 its own corner mask. Maskable artwork stays inside the central safe circle.

@@ -127,6 +127,12 @@ impl Session {
         &self.preferences
     }
 
+    /// Records the window size in logical pixels. The next `flush` writes it.
+    pub fn remember_window_size(&mut self, width: i32, height: i32) {
+        self.preferences.window_width = width;
+        self.preferences.window_height = height;
+    }
+
     fn schedule_save(&mut self) -> Result<(), SessionError> {
         if self
             .worker

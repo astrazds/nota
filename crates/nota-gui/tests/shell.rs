@@ -393,9 +393,9 @@ fn pinned_and_tag_filters_narrow_the_list_and_clear_again(cx: &mut TestAppContex
 
     act(cx, window, |window, cx| {
         window.click("toggle-notes", cx);
-        assert!(window.try_find("notes-drawer").is_none());
+        assert!(window.try_find("search").is_none());
         window.click("tag-Work", cx);
-        assert!(window.try_find("notes-drawer").is_some());
+        assert!(window.try_find("search").is_some());
     });
     assert_eq!(row_titles(&shell, cx), ["Release plan"]);
     act(cx, window, |window, cx| {
@@ -840,4 +840,127 @@ fn about_nota_shows_the_version_and_where_notes_are_stored(cx: &mut TestAppConte
     act(cx, window, |window, _| {
         assert!(window.try_find("close-about").is_none());
     });
+}
+
+#[cfg(target_os = "macos")]
+const SECONDARY: &str = "cmd";
+#[cfg(not(target_os = "macos"))]
+const SECONDARY: &str = "ctrl";
+
+fn selected_title(shell: &Entity<Shell>, cx: &mut TestAppContext) -> String {
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        shell.frame().selected_note.as_ref().unwrap().title.clone()
+    })
+}
+
+#[gpui_kit::test]
+fn quick_capture_puts_the_caret_in_the_note_title(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("new-note", cx));
+    act(cx, window, |window, cx| window.input("From the button", cx));
+    assert_eq!(selected_title(&shell, cx), "From the button");
+
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        window.press(&format!("{SECONDARY}-n"), cx);
+    });
+    act(cx, window, |window, cx| {
+        assert!(
+            window.try_find("search").is_none(),
+            "Quick Capture closes the drawer"
+        );
+        window.input("From the shortcut", cx);
+    });
+    assert_eq!(selected_title(&shell, cx), "From the shortcut");
+    assert_eq!(row_titles(&shell, cx).len(), 4);
+}
+
+#[gpui_kit::test]
+fn the_notes_drawer_takes_focus_blocks_the_editor_and_gives_focus_back(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    let pinned = |cx: &mut TestAppContext| {
+        shell.read_with(cx, |shell, _| {
+            shell.frame().selected_note.as_ref().unwrap().is_pinned
+        })
+    };
+    act(cx, window, |window, cx| window.click("note-title", cx));
+    act(cx, window, |window, cx| {
+        window.press(&format!("{SECONDARY}-f"), cx);
+    });
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("search").focused(), Some(true));
+        window.input("café", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan"]);
+
+    act(cx, window, |window, cx| {
+        let editor_control = window.find("toggle-pin").bounds().center();
+        window.pointer_down(editor_control, MouseButton::Left, cx);
+        window.pointer_up(editor_control, MouseButton::Left, cx);
+    });
+    assert!(pinned(cx), "the click did not reach the editor");
+    act(cx, window, |window, _| {
+        assert!(
+            window.try_find("search").is_none(),
+            "a click outside closes the drawer"
+        );
+        assert_eq!(window.find("note-title").focused(), Some(true));
+    });
+
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        assert!(window.try_find("search").is_some());
+        window.press("escape", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find("search").is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn a_global_notification_leaves_after_three_seconds_or_on_dismiss(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    let message = |cx: &mut TestAppContext| {
+        shell.read_with(cx, |shell, _| {
+            shell
+                .frame()
+                .notification
+                .as_ref()
+                .map(|notification| notification.message.clone())
+        })
+    };
+    let target = profile.path().join("chosen.json");
+    let save = |cx: &mut TestAppContext| {
+        act(cx, window, |window, cx| {
+            if window.try_find("open-backup").is_none() {
+                window.click("toggle-notes", cx);
+            }
+            window.click("open-backup", cx);
+        });
+        act(cx, window, |window, cx| window.click("save-backup", cx));
+        let chosen = target.clone();
+        cx.simulate_new_path_selection(move |_| Some(chosen));
+        cx.run_until_parked();
+    };
+
+    act(cx, window, |window, _| {
+        assert!(window.try_find("dismiss-notification").is_none());
+    });
+    save(cx);
+    assert_eq!(message(cx).as_deref(), Some("Backup exported"));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(2900));
+    cx.run_until_parked();
+    assert!(message(cx).is_some(), "still shown before three seconds");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.run_until_parked();
+    assert_eq!(message(cx), None);
+
+    save(cx);
+    act(cx, window, |window, cx| {
+        window.click("dismiss-notification", cx);
+    });
+    assert_eq!(message(cx), None);
 }

@@ -1,3 +1,4 @@
+use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
@@ -136,13 +137,28 @@ impl Shell {
             });
         div()
             .id("notes-drawer")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
             .v_flex()
-            .w(px(320.))
-            .h_full()
-            .flex_none()
+            .map(|drawer| {
+                if frame.layout.drawer_fills_width {
+                    drawer.w_full()
+                } else {
+                    drawer.w(px(320.))
+                }
+            })
+            .occlude()
             .overflow_y_scroll()
             .border_r_1()
             .border_color(cx.theme().border)
+            .bg(cx.theme().background)
+            .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    shell.dispatch(Command::ToggleNavigation, window, cx);
+                }
+            }))
             .child(
                 div()
                     .v_flex()
@@ -186,5 +202,6 @@ impl Shell {
                     ),
             )
             .test_support()
+            .focus_trap("notes-drawer-trap", &self.drawer_focus)
     }
 }

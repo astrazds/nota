@@ -1,6 +1,7 @@
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use nota_app::command::Command;
@@ -182,6 +183,41 @@ impl Shell {
             .child(actions)
             .child(self.close_button("close-backup", cx));
         self.modal_frame("backup", CLOSE_PANEL, content, cx)
+    }
+
+    /// Transient feedback for an operation. Assistive technology announces it.
+    pub(super) fn notification(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let notification = self.frame.notification.as_ref()?;
+        let theme = cx.theme();
+        let accent = match notification.tone.as_str() {
+            "error" => theme.danger,
+            "success" => theme.success,
+            _ => theme.border,
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(64.))
+                .right_4()
+                .h_flex()
+                .gap_2()
+                .p_2()
+                .rounded_lg()
+                .border_1()
+                .border_color(accent)
+                .bg(theme.background)
+                .child(LiveRegion::new(
+                    "notification",
+                    notification.message.clone(),
+                ))
+                .child(
+                    Button::new("dismiss-notification")
+                        .label("Dismiss")
+                        .on_click(cx.listener(|shell, _, window, cx| {
+                            shell.dismiss_notification(window, cx);
+                        })),
+                ),
+        )
     }
 
     fn close_button(&self, id: &'static str, cx: &mut Context<Self>) -> impl IntoElement + use<> {

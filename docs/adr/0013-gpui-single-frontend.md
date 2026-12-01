@@ -357,7 +357,26 @@ Open in this slice:
 - `preferences.json` holds a window size. The shell opens at a fixed size
   and does not read or write it.
 
-Remaining slices: Quick Capture and focus; Global Notification.
+Done: Quick Capture, focus, and Global Notification.
+
+- The Notes drawer is an overlay. It does not move the reading column, and
+  it fills the width when `LayoutFrame::drawer_fills_width` is set. A
+  backdrop blocks the editor, and a click on it closes the drawer.
+- Opening the drawer moves focus to Search. Closing it, with Escape or a
+  click outside, returns focus to the earlier control. `move_focus` serves
+  the drawer and the modals.
+- Quick Capture puts the caret in the Note Title through
+  `Session::take_focus_title`.
+- Ctrl+N captures a Note. Ctrl+F opens the drawer on Search. On macOS the
+  modifier is Command. The shell handles both before the editor does.
+- A Global Notification shows at the top right in a `LiveRegion`, so
+  assistive technology announces it. It leaves after three seconds or on
+  **Dismiss**.
+- Headless tests cover the caret after Quick Capture, both shortcuts, the
+  blocked editor, focus return, Escape, and the notification timer.
+
+Every phase 3 slice is done. Items left open by the slices are listed above
+under each slice.
 
 ## Risks
 

@@ -49,6 +49,11 @@ pub struct Shell {
     dialog_focus: FocusHandle,
     /// What had focus before a modal opened. `Some` while one is open.
     focus_before_modal: Option<Option<FocusHandle>>,
+    drawer_focus: FocusHandle,
+    /// What had focus before the Notes drawer opened. `Some` while it is open.
+    focus_before_drawer: Option<Option<FocusHandle>>,
+    /// The notification that already has a dismissal timer.
+    notification_scheduled: Option<u64>,
     error: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
     _saves: Task<()>,
@@ -108,6 +113,9 @@ impl Shell {
             modal_focus: cx.focus_handle(),
             dialog_focus: cx.focus_handle(),
             focus_before_modal: None,
+            drawer_focus: cx.focus_handle(),
+            focus_before_drawer: None,
+            notification_scheduled: None,
             error: None,
             _subscriptions: subscriptions,
             _saves: saves,
@@ -206,16 +214,66 @@ impl Shell {
             self.load_tags(window, cx);
             self.tags.update(cx, |state, cx| state.focus(window, cx));
         }
-        match (self.modal_is_open(), self.focus_before_modal.take()) {
-            (true, None) => {
-                self.focus_before_modal = Some(window.focused(cx));
-                self.modal_focus.focus(window, cx);
-            }
-            (true, before) => self.focus_before_modal = before,
-            (false, Some(Some(before))) => before.focus(window, cx),
-            (false, _) => {}
+        let search = self.search.focus_handle(cx);
+        move_focus(
+            &mut self.focus_before_drawer,
+            self.frame.drawer_open,
+            &search,
+            window,
+            cx,
+        );
+        let modal_open = self.modal_is_open();
+        move_focus(
+            &mut self.focus_before_modal,
+            modal_open,
+            &self.modal_focus,
+            window,
+            cx,
+        );
+        if self.session.take_focus_title() {
+            self.title.update(cx, |state, cx| state.focus(window, cx));
         }
+        self.schedule_notification_dismissal(window, cx);
         cx.notify();
+    }
+
+    /// A Global Notification leaves by itself after a short time.
+    fn schedule_notification_dismissal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.frame.notification.is_none() {
+            return;
+        }
+        let generation = self.session.app.notification_generation();
+        if self.notification_scheduled.replace(generation) == Some(generation) {
+            return;
+        }
+        cx.spawn_in(window, async move |shell, cx| {
+            cx.background_executor().timer(NOTIFICATION_TIME).await;
+            let _ = shell.update_in(cx, |shell, window, cx| {
+                shell.dispatch(Command::DismissNotification { generation }, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn dismiss_notification(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let generation = self.session.app.notification_generation();
+        self.dispatch(Command::DismissNotification { generation }, window, cx);
+    }
+
+    /// Ctrl+N captures a Note. Ctrl+F opens the Notes drawer on Search.
+    fn shortcut(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !event.keystroke.modifiers.secondary(cx) || self.modal_is_open() {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "n" => self.dispatch(Command::NewNote, window, cx),
+            "f" if self.frame.drawer_open => self.search.update(cx, |search, cx| {
+                search.focus(window, cx);
+            }),
+            "f" => self.dispatch(Command::ToggleNavigation, window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
     }
 
     fn set_panel(&mut self, panel: Option<Panel>, window: &mut Window, cx: &mut Context<Self>) {
@@ -363,6 +421,27 @@ impl Shell {
     }
 }
 
+const NOTIFICATION_TIME: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Moves focus to `enter` when an overlay opens and back where it was when the overlay closes.
+fn move_focus(
+    before: &mut Option<Option<FocusHandle>>,
+    open: bool,
+    enter: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    match (open, before.take()) {
+        (true, None) => {
+            *before = Some(window.focused(cx));
+            enter.focus(window, cx);
+        }
+        (true, remembered) => *before = remembered,
+        (false, Some(Some(previous))) => previous.focus(window, cx),
+        (false, _) => {}
+    }
+}
+
 fn window_width(window: &Window) -> f64 {
     f64::from(f32::from(window.viewport_size().width))
 }
@@ -397,20 +476,34 @@ impl Render for Shell {
                         shell.set_panel(Some(Panel::Settings), window, cx);
                     })),
             );
+        let backdrop = div()
+            .id("drawer-backdrop")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(cx.theme().overlay)
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.dispatch(Command::ToggleNavigation, window, cx);
+            }));
         div()
             .relative()
             .v_flex()
             .size_full()
+            .capture_key_down(cx.listener(Self::shortcut))
             .child(top_bar)
             .child(
                 div()
+                    .relative()
                     .h_flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.frame.drawer_open, |main| main.child(self.drawer(cx)))
-                    .child(self.editor(cx)),
+                    .child(self.editor(cx))
+                    .when(self.frame.drawer_open, |main| {
+                        main.child(backdrop).child(self.drawer(cx))
+                    }),
             )
             .child(self.footer(cx))
+            .children(self.notification(cx))
             .children(self.modal(cx))
     }
 }

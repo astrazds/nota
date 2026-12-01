@@ -267,6 +267,14 @@ mod tests {
     }
 
     #[test]
+    fn search_matches_a_title_through_unicode_case_folding() {
+        let notes = [Note::new("İstanbul".to_string(), String::new())];
+
+        assert_eq!(project_note_list(&notes, "i", None).rows.len(), 1);
+        assert!(project_note_list(&notes, "z", None).rows.is_empty());
+    }
+
+    #[test]
     fn discovers_notes_with_filter_and_order_using_one_query() {
         let mut older_pinned = Note::new("Rust Work".to_string(), "Pinned note".to_string());
         older_pinned.tags = vec!["Work".to_string()];

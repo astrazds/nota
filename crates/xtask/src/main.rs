@@ -76,6 +76,17 @@ fn version_of(binary: &Path) -> Outcome<String> {
     }
 }
 
+/// Runs a system tool and fails when it does.
+#[cfg(target_os = "macos")]
+fn run(command: &mut Command) -> Outcome {
+    let status = command.status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{command:?} failed with {status}").into())
+    }
+}
+
 /// Recreates `directory` empty, so a stale file from an earlier run cannot ship.
 fn fresh(directory: &Path) -> Outcome {
     if directory.exists() {
@@ -153,7 +164,9 @@ fn package_for_host(root: &Path, binary: &Path, dist: &Path, version: &str) -> O
     let executable = contents.join("MacOS").join("nota");
     fs::create_dir_all(contents.join("MacOS"))?;
     fs::copy(binary, &executable)?;
-    copy_licenses(root, &contents.join("Resources").join("licenses"))?;
+    let resources = contents.join("Resources");
+    copy_licenses(root, &resources.join("licenses"))?;
+    bundle_icon(root, dist, &resources.join("Nota.icns"))?;
     let mut plist = fs::File::create(contents.join("Info.plist"))?;
     write!(
         plist,
@@ -165,6 +178,7 @@ fn package_for_host(root: &Path, binary: &Path, dist: &Path, version: &str) -> O
 	<key>CFBundleDisplayName</key><string>Nota</string>
 	<key>CFBundleIdentifier</key><string>net.astrazds.Nota</string>
 	<key>CFBundleExecutable</key><string>nota</string>
+	<key>CFBundleIconFile</key><string>Nota</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>{version}</string>
 	<key>CFBundleVersion</key><string>{version}</string>
@@ -174,9 +188,38 @@ fn package_for_host(root: &Path, binary: &Path, dist: &Path, version: &str) -> O
 </plist>
 "#,
     )?;
+    // An ad-hoc signature. It lets the bundle run locally, and it is not notarized.
+    run(Command::new("codesign")
+        .args(["--force", "--deep", "--sign", "-"])
+        .arg(&bundle))?;
     let archive = dist.join(format!("Nota-macos-{}.zip", std::env::consts::ARCH));
     zip_directory(&bundle, &archive, &[&executable])?;
     Ok(archive)
+}
+
+/// Builds `Nota.icns` from the 1024 pixel icon with the system tools.
+#[cfg(target_os = "macos")]
+fn bundle_icon(root: &Path, dist: &Path, icns: &Path) -> Outcome {
+    let source = root.join("assets/icons/nota-1024.png");
+    let iconset = dist.join("Nota.iconset");
+    fresh(&iconset)?;
+    for points in [16, 32, 128, 256, 512] {
+        for (scale, suffix) in [(1, ""), (2, "@2x")] {
+            let pixels = (points * scale).to_string();
+            run(Command::new("sips")
+                .args(["-z", &pixels, &pixels])
+                .arg(&source)
+                .arg("--out")
+                .arg(iconset.join(format!("icon_{points}x{points}{suffix}.png"))))?;
+        }
+    }
+    run(Command::new("iconutil")
+        .args(["-c", "icns"])
+        .arg(&iconset)
+        .arg("-o")
+        .arg(icns))?;
+    fs::remove_dir_all(&iconset)?;
+    Ok(())
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

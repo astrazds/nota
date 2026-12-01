@@ -234,7 +234,10 @@ impl Shell {
             .frame
             .selected_note
             .as_ref()
-            .map(|note| format!("{} words", note.word_count()));
+            .map(|note| match note.word_count() {
+                1 => "1 word".to_string(),
+                count => format!("{count} words"),
+            });
         div()
             .h_flex()
             .gap_3()

@@ -89,7 +89,6 @@ fn run_worker(
                     pending = Some((revision, collection));
                 }
             }
-            Ok(Command::Shutdown) => return,
             Ok(Command::Flush(reply)) => {
                 let result = flush_pending(&store, &mut pending, &mut persisted_revision);
                 let _send_result = reply.send(result);
@@ -98,8 +97,8 @@ fn run_worker(
                 completed(flush_pending(&store, &mut pending, &mut persisted_revision));
             }
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => {
-                let _save_result = flush_pending(&store, &mut pending, &mut persisted_revision);
+            Ok(Command::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
+                let _ = flush_pending(&store, &mut pending, &mut persisted_revision);
                 return;
             }
         }
@@ -155,6 +154,25 @@ mod tests {
         assert_eq!(
             store.load_collection().unwrap(),
             LoadOutcome::Ready(revision_two)
+        );
+    }
+
+    #[test]
+    fn dropping_the_worker_saves_an_edit_that_is_still_waiting() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = NativeStore::at(temp.path());
+        let worker = PersistenceWorker::start(store.clone(), |_| {});
+        let collection = CollectionEnvelope::new(
+            vec![Note::new("Unsaved".to_string(), String::new())],
+            Vec::new(),
+        );
+
+        assert!(worker.schedule(1, collection.clone()));
+        drop(worker);
+
+        assert_eq!(
+            store.load_collection().unwrap(),
+            LoadOutcome::Ready(collection)
         );
     }
 

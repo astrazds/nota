@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/nota-core", "crates/nota-app"]
+members = ["crates/nota-core", "crates/nota-app", "crates/nota-gui"]
+default-members = ["crates/nota-gui"]
 
 [workspace.package]
 edition = "2024"

@@ -192,6 +192,41 @@ These items wait for a later phase:
 - The guides, DESIGN.md, CONTEXT.md, and the issue templates still describe
   GTK and WinUI. Phase 6 rewrites them.
 
+### Phase 2 status
+
+Phase 2 is done on the `gpui-frontend` branch. `crates/nota-gui` builds the
+`nota` binary. `mise run dev` starts it, and `--data-dir` selects a profile.
+
+The skeleton has a top bar, a Note List panel, a title field, a body editor,
+and a status line. It has no Preview, Search, Tags, Recently Deleted, Backup,
+Storage Recovery, Settings, Theme, or drawer overlay. Those are the phase 3
+slices.
+
+Checks that ran on Windows:
+
+- Three headless tests in `crates/nota-gui/tests/skeleton.rs` click and type
+  in a real `Shell`. They cover a typed Note reaching `collection.json`, a
+  release-format profile opening and selecting by click, and a failed flush
+  keeping the window open.
+- A live run on a copy of the fixture profile typed into the body, showed
+  `saved` two seconds later, and exited on close. The edit was on disk before
+  the close.
+
+Linux: `cargo check -p nota-gui --all-targets` passes in WSL. A linked Linux
+binary of this crate was not built, because WSL lacks `libxkbcommon-x11`.
+
+Findings for later phases:
+
+- The profile fixture was written by the storage code on this branch. That
+  code has no diff from `main`, so the file has the release format.
+- The headless tests do not connect the background save notifications. The
+  GPUI test scheduler rejects a wake-up from the save thread. Only the live
+  run covers that path.
+- GPUI delivers an editor's change event when the current update ends. A
+  test must type and flush in separate `update_window` calls.
+- `main` opens the `Session` before the window. A failed open prints to
+  standard error and exits. A second launch needs a visible message.
+
 ## Risks
 
 - **Snapshot dependency.** `gpui-kit` tracks unreleased Zed code. A stalled

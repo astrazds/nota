@@ -40,3 +40,7 @@ run = "cargo doc --workspace --all-features --no-deps --locked"
 [tasks.verify]
 description = "Run the task list in build-aux/verify.toml"
 run = "python3 build-aux/verify_host.py"
+
+[tasks.dev]
+description = "Run Nota"
+run = "cargo run -p nota-gui --locked"

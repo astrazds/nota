@@ -1,18 +1,37 @@
-use nota_app::session::{OpenOptionsJson, Session};
+use nota_app::command::{Command, Effect};
+use nota_app::session::{Session, SessionOptions};
 use nota_app::storage::{CollectionEnvelope, NativeStore};
+use nota_app::{EditorViewMode, MarkdownCommand};
 use nota_core::Note;
 use nota_core::backup::export_flat_collection_backup;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 fn open(path: &std::path::Path) -> Session {
-    Session::open(OpenOptionsJson {
+    Session::open(SessionOptions {
         data_directory: Some(path.to_path_buf()),
     })
     .unwrap()
 }
 
-fn command(session: &mut Session, value: Value) -> Value {
-    session.execute_json(value).unwrap()
+fn command(session: &mut Session, command: Command) -> Value {
+    session.apply(command).unwrap();
+    json!({ "frame": session.frame() })
+}
+
+fn new_note(session: &mut Session) -> Uuid {
+    session.apply(Command::NewNote).unwrap();
+    session.frame().selected_note.unwrap().id
+}
+
+fn edit(id: Uuid, edit_sequence: u64, title: &str, content: &str, tags_input: &str) -> Command {
+    Command::EditNote {
+        id,
+        edit_sequence,
+        title: title.into(),
+        content: content.into(),
+        tags_input: tags_input.into(),
+    }
 }
 
 fn frame_of(session: &Session) -> Value {
@@ -20,70 +39,48 @@ fn frame_of(session: &Session) -> Value {
 }
 
 #[test]
-fn preview_layout_follows_the_frame_and_rejects_a_shell_chosen_layout() {
+fn split_stacks_the_editor_above_preview_at_compact_width() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let cases = [
-        (1180.0, "write", "font:18px/1.9 'Gelasio'"),
-        (800.0, "split", "font:15px/1.9 'Gelasio'"),
-        (760.0, "split", "font:14px/1.9 'Gelasio'"),
-        (560.0, "split", "font:14px/1.9 'Gelasio'"),
-    ];
-    for (width, mode, font) in cases {
-        command(&mut session, json!({"command":"resize", "width_px": width}));
-        command(
-            &mut session,
-            json!({"command":"set_view_mode", "mode": mode}),
-        );
-        let reply = command(
-            &mut session,
-            json!({"command":"preview", "title":"Notebook", "content":"# Notebook\n\nBody **text**"}),
-        );
-        let html = reply["result"]["html"].as_str().unwrap();
-        assert!(html.contains(font), "{width} {mode}");
-        assert!(html.contains("<p>Body <strong>text</strong></p>"));
-        assert!(!html.contains("<h1>Notebook</h1>"));
-        assert!(html.contains("script-src 'none'"));
-    }
+    command(&mut session, Command::Resize { width_px: 560.0 });
+    command(
+        &mut session,
+        Command::SetViewMode {
+            mode: EditorViewMode::Split,
+        },
+    );
     let frame = frame_of(&session);
     let stacked = &frame["layout"];
     assert_eq!(stacked["axis"], "vertical");
     assert_eq!(stacked["editor_min_height_px"].as_f64(), Some(340.0));
     assert_eq!(stacked["preview_min_height_px"].as_f64(), Some(500.0));
-    let rejected = session
-        .execute_json(
-            json!({"command":"preview", "title":"Notebook", "content":"Body", "layout":"editing"}),
-        )
-        .unwrap_err();
-    assert_eq!(rejected.code, "invalid_argument");
 }
 
 #[test]
 fn new_note_clears_search_tag_and_pinned_filters_so_the_note_is_visible() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let existing =
-        command(&mut session, json!({"command":"new_note"}))["frame"]["selected_note"]["id"]
-            .clone();
+    let existing = new_note(&mut session);
+    command(&mut session, edit(existing, 1, "Release plan", "", "Work"));
+    command(&mut session, Command::TogglePin { id: existing });
     command(
         &mut session,
-        json!({"command":"edit_note", "id":existing, "edit_sequence":1, "title":"Release plan", "content":"", "tags_input":"Work"}),
+        Command::Search {
+            query: "title:release".into(),
+        },
     );
-    command(&mut session, json!({"command":"toggle_pin", "id":existing}));
     command(
         &mut session,
-        json!({"command":"search", "query":"title:release"}),
+        Command::FilterTag {
+            tag: Some("Work".into()),
+        },
     );
-    command(&mut session, json!({"command":"filter_tag", "tag":"Work"}));
-    let filtered = command(
-        &mut session,
-        json!({"command":"filter_pinned", "pinned":true}),
-    );
+    let filtered = command(&mut session, Command::FilterPinned { pinned: true });
     assert_eq!(filtered["frame"]["rows"].as_array().unwrap().len(), 1);
-    let created = command(&mut session, json!({"command":"new_note"}));
+    let created = command(&mut session, Command::NewNote);
     let snapshot = &created["frame"];
     let new_id = &snapshot["selected_note"]["id"];
-    assert_ne!(new_id, &existing);
+    assert_ne!(new_id, &json!(existing));
     assert_eq!(snapshot["rows"].as_array().unwrap().len(), 2);
     assert!(
         snapshot["rows"]
@@ -102,42 +99,36 @@ fn new_note_clears_search_tag_and_pinned_filters_so_the_note_is_visible() {
 fn pinned_filter_changes_visible_rows_without_changing_selection_search_or_revision() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let first =
-        command(&mut session, json!({"command":"new_note"}))["frame"]["selected_note"]["id"]
-            .clone();
+    let first = new_note(&mut session);
+    command(&mut session, edit(first, 1, "Release plan", "", "Work"));
+    command(&mut session, Command::TogglePin { id: first });
+    let second = new_note(&mut session);
     command(
         &mut session,
-        json!({"command":"edit_note", "id":first, "edit_sequence":1, "title":"Release plan", "content":"", "tags_input":"Work"}),
-    );
-    command(&mut session, json!({"command":"toggle_pin", "id":first}));
-    let second =
-        command(&mut session, json!({"command":"new_note"}))["frame"]["selected_note"]["id"]
-            .clone();
-    command(
-        &mut session,
-        json!({"command":"edit_note", "id":second, "edit_sequence":2, "title":"Release checklist", "content":"", "tags_input":"Work"}),
+        edit(second, 2, "Release checklist", "", "Work"),
     );
     command(
         &mut session,
-        json!({"command":"search", "query":"title:release"}),
+        Command::Search {
+            query: "title:release".into(),
+        },
     );
-    let before = command(&mut session, json!({"command":"filter_tag", "tag":"Work"}));
+    let before = command(
+        &mut session,
+        Command::FilterTag {
+            tag: Some("Work".into()),
+        },
+    );
     assert_eq!(before["frame"]["rows"].as_array().unwrap().len(), 2);
-    let filtered = command(
-        &mut session,
-        json!({"command":"filter_pinned", "pinned":true}),
-    );
+    let filtered = command(&mut session, Command::FilterPinned { pinned: true });
     assert_eq!(filtered["frame"]["pinned_only"], true);
     assert_eq!(filtered["frame"]["rows"].as_array().unwrap().len(), 1);
-    assert_eq!(filtered["frame"]["rows"][0]["id"], first);
-    assert_eq!(filtered["frame"]["selected_note"]["id"], second);
+    assert_eq!(filtered["frame"]["rows"][0]["id"], json!(first));
+    assert_eq!(filtered["frame"]["selected_note"]["id"], json!(second));
     assert_eq!(filtered["frame"]["search_input"], "title:release");
     assert_eq!(filtered["frame"]["active_tag"], "Work");
     assert_eq!(filtered["frame"]["revision"], before["frame"]["revision"]);
-    let all = command(
-        &mut session,
-        json!({"command":"filter_pinned", "pinned":false}),
-    );
+    let all = command(&mut session, Command::FilterPinned { pinned: false });
     assert_eq!(all["frame"]["pinned_only"], false);
     assert_eq!(all["frame"]["rows"].as_array().unwrap().len(), 2);
 }
@@ -146,33 +137,25 @@ fn pinned_filter_changes_visible_rows_without_changing_selection_search_or_revis
 fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let first =
-        command(&mut session, json!({"command": "new_note"}))["frame"]["selected_note"]["id"]
-            .clone();
-    let second =
-        command(&mut session, json!({"command": "new_note"}))["frame"]["selected_note"]["id"]
-            .clone();
+    let first = new_note(&mut session);
+    let second = new_note(&mut session);
     let edited = command(
         &mut session,
-        json!({"command":"edit_note", "id":first, "edit_sequence": 2,
-        "title":"日本語 📝", "content":"café\n😀", "tags_input":"Work, Rust"}),
+        edit(first, 2, "日本語 📝", "café\n😀", "Work, Rust"),
     );
-    assert_eq!(edited["frame"]["selected_note"]["id"], second);
+    assert_eq!(edited["frame"]["selected_note"]["id"], json!(second));
     assert_eq!(edited["frame"]["edit_sequence"], 2);
     assert_eq!(
         session
-            .execute_json(
-                json!({"command":"edit_note", "id":first, "edit_sequence": 1,
-            "title":"stale", "content":"lost", "tags_input":""})
-            )
+            .apply(edit(first, 1, "stale", "lost", ""))
             .unwrap_err()
             .code,
         "stale_edit"
     );
-    command(&mut session, json!({"command":"flush"}));
+    command(&mut session, Command::Flush);
     drop(session);
     let mut reopened = open(temp.path());
-    let selected = command(&mut reopened, json!({"command":"select_note", "id":first}));
+    let selected = command(&mut reopened, Command::SelectNote { id: first });
     assert_eq!(selected["frame"]["selected_note"]["title"], "日本語 📝");
     assert_eq!(selected["frame"]["selected_note"]["content"], "café\n😀");
     assert_eq!(
@@ -182,20 +165,26 @@ fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
 }
 
 #[test]
-fn formatting_uses_utf16_selection_and_rejects_a_split_surrogate() {
+fn formatting_uses_byte_offsets_and_rejects_a_split_character() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let reply = command(
-        &mut session,
-        json!({"command":"format", "content":"a😀é中z",
-        "start_utf16":1, "end_utf16":5, "kind":"bold"}),
-    );
-    assert_eq!(reply["result"]["content"], "a**😀é中**z");
-    assert_eq!(reply["result"]["caret_utf16"], 9);
+    let format = |start, end, content: &str, kind| Command::Format {
+        content: content.into(),
+        start,
+        end,
+        kind,
+    };
+    let Effect::Edit(result) = session
+        .apply(format(1, 10, "a😀é中z", MarkdownCommand::Bold))
+        .unwrap()
+    else {
+        panic!("format returns an edit");
+    };
+    assert_eq!(result.content, "a**😀é中**z");
+    assert_eq!(result.caret_byte, 14);
     assert_eq!(
         session
-            .execute_json(json!({"command":"format", "content":"😀",
-            "start_utf16":1, "end_utf16":2, "kind":"italic"}))
+            .apply(format(1, 2, "😀", MarkdownCommand::Italic))
             .unwrap_err()
             .code,
         "invalid_selection"
@@ -207,13 +196,8 @@ fn formatting_uses_utf16_selection_and_rejects_a_split_surrogate() {
 fn failed_flush_keeps_pending_edits_and_same_session_can_retry() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let id = command(&mut session, json!({"command":"new_note"}))["frame"]["selected_note"]["id"]
-        .clone();
-    command(
-        &mut session,
-        json!({"command":"edit_note", "id":id, "edit_sequence":1,
-        "title":"Must survive", "content":"latest text", "tags_input":""}),
-    );
+    let id = new_note(&mut session);
+    command(&mut session, edit(id, 1, "Must survive", "latest text", ""));
     let collection_path = temp.path().join("collection.json");
     std::fs::create_dir(&collection_path).unwrap();
     assert!(session.flush().is_err());
@@ -238,22 +222,21 @@ fn recovery_gates_mutations_and_preserves_corrupt_bytes_when_restoring_previous(
     std::fs::write(temp.path().join("collection.json"), b"{broken").unwrap();
     let mut session = open(temp.path());
     assert_eq!(
-        session
-            .execute_json(json!({"command":"new_note"}))
-            .unwrap_err()
-            .code,
+        session.apply(Command::NewNote).unwrap_err().code,
         "storage_recovery"
     );
     let during = temp.path().join("during-recovery.json");
     assert_eq!(
         session
-            .execute_json(json!({"command":"export_notebook", "path": during}))
+            .apply(Command::ExportNotebook {
+                path: during.clone(),
+            })
             .unwrap_err()
             .code,
         "storage_recovery"
     );
     assert_eq!(frame_of(&session)["recovery"]["can_restore_previous"], true);
-    command(&mut session, json!({"command":"restore_previous"}));
+    command(&mut session, Command::RestorePrevious);
     assert!(frame_of(&session)["recovery"].is_null());
     assert_eq!(session.app.collection(), previous);
     let preserved = std::fs::read_dir(temp.path())
@@ -273,14 +256,16 @@ fn recovery_gates_mutations_and_preserves_corrupt_bytes_when_restoring_previous(
 fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    command(&mut session, json!({"command":"new_note"}));
+    command(&mut session, Command::NewNote);
     let mut replacement = session.app.workspace.notes()[0].clone();
     replacement.title = "Replacement".into();
     let extra = Note::new("Extra".into(), "body".into());
     let backup = export_flat_collection_backup(&[replacement.clone(), extra]).unwrap();
     let preview = command(
         &mut session,
-        json!({"command":"import_notebook", "json":backup}),
+        Command::ImportNotebook {
+            json: backup.clone(),
+        },
     );
     let pending = &preview["frame"]["confirm"];
     assert_eq!(pending["title"], "Import these notes?");
@@ -290,7 +275,7 @@ fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
         "Notes in this file: 2\n\nNotes to add: 1\nNotes to replace: 1"
     );
     assert_ne!(session.app.workspace.notes()[0].title, "Replacement");
-    command(&mut session, json!({"command":"accept_confirm"}));
+    command(&mut session, Command::AcceptConfirm);
     session.flush().unwrap();
     assert_eq!(session.app.workspace.notes().len(), 2);
     assert!(session.app.workspace.notes().contains(&replacement));
@@ -302,8 +287,13 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
     use nota_core::transition::{ThemePreference, export_desktop_transition};
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    command(&mut session, json!({"command":"new_note"}));
-    command(&mut session, json!({"command":"set_theme","theme":"light"}));
+    command(&mut session, Command::NewNote);
+    command(
+        &mut session,
+        Command::SetTheme {
+            theme: ThemePreference::Light,
+        },
+    );
     let active = session.app.workspace.notes()[0].clone();
     let deleted = Note::new("Deleted".into(), "trash".into());
     let notebook = export_desktop_transition(
@@ -315,7 +305,9 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
     .unwrap();
     let staged = command(
         &mut session,
-        json!({"command":"import_notebook","json":notebook}),
+        Command::ImportNotebook {
+            json: notebook.clone(),
+        },
     );
     assert_eq!(staged["frame"]["confirm"]["action"], "Import");
     assert!(
@@ -324,7 +316,7 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
             .unwrap()
             .contains("are not applied")
     );
-    command(&mut session, json!({"command":"accept_confirm"}));
+    command(&mut session, Command::AcceptConfirm);
     assert_eq!(session.app.theme, ThemePreference::Light);
     assert!(session.app.workspace.recently_deleted_notes().is_empty());
     assert_eq!(session.app.workspace.notes().len(), 1);
@@ -334,10 +326,12 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
     let mut empty = open(&empty_dir);
     let staged = command(
         &mut empty,
-        json!({"command":"import_notebook","json":notebook}),
+        Command::ImportNotebook {
+            json: notebook.clone(),
+        },
     );
     assert_eq!(staged["frame"]["confirm"]["action"], "Restore");
-    command(&mut empty, json!({"command":"accept_confirm"}));
+    command(&mut empty, Command::AcceptConfirm);
     assert_eq!(empty.app.theme, ThemePreference::Dark);
     assert_eq!(empty.app.workspace.notes()[0].id, active.id);
     assert_eq!(
@@ -352,7 +346,7 @@ fn backup_health_changes_only_after_export_is_written_and_profiles_are_exclusive
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
     assert_eq!(
-        Session::open(OpenOptionsJson {
+        Session::open(SessionOptions {
             data_directory: Some(temp.path().to_path_buf())
         })
         .err()
@@ -362,20 +356,21 @@ fn backup_health_changes_only_after_export_is_written_and_profiles_are_exclusive
     );
     let blocked = temp.path().join("directory.json");
     std::fs::create_dir(&blocked).unwrap();
-    let unknown = session
-        .execute_json(json!({"command":"export_backup","path":"/tmp/x"}))
-        .unwrap_err();
-    assert_eq!(unknown.code, "invalid_argument");
     assert!(
         session
-            .execute_json(json!({"command":"export_notebook", "path": blocked}))
+            .apply(Command::ExportNotebook {
+                path: blocked.clone(),
+            })
             .is_err()
     );
     assert!(session.app.backup_health.is_none());
     let exported = temp.path().join("backup.json");
-    let reply = session
-        .execute_json(json!({"command":"export_notebook", "path": exported}))
-        .unwrap();
+    let reply = command(
+        &mut session,
+        Command::ExportNotebook {
+            path: exported.clone(),
+        },
+    );
     assert!(exported.is_file());
     let document: Value =
         serde_json::from_str(&std::fs::read_to_string(&exported).unwrap()).unwrap();
@@ -405,7 +400,7 @@ fn transition_restore_keeps_accepted_state_visible_until_metadata_save_can_retry
     let temp = tempfile::tempdir().unwrap();
     let (completed, events) = std::sync::mpsc::channel();
     let mut session = Session::open_with_completion(
-        OpenOptionsJson {
+        SessionOptions {
             data_directory: Some(temp.path().to_path_buf()),
         },
         move || {
@@ -422,19 +417,20 @@ fn transition_restore_keeps_accepted_state_visible_until_metadata_save_can_retry
         None,
     )
     .unwrap();
-    let staged = session
-        .execute_json(json!({"command":"import_notebook", "json": transition}))
-        .unwrap();
+    let staged = command(
+        &mut session,
+        Command::ImportNotebook {
+            json: transition.clone(),
+        },
+    );
     assert_eq!(staged["frame"]["confirm"]["action"], "Restore");
-    let reply = session
-        .execute_json(json!({"command":"accept_confirm"}))
-        .unwrap();
+    let reply = command(&mut session, Command::AcceptConfirm);
     assert_eq!(reply["frame"]["selected_note"]["id"], json!(note.id));
     assert_eq!(reply["frame"]["save_status"], "saving");
     events
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
-    let reply = session.execute_json(json!({"command":"snapshot"})).unwrap();
+    let reply = command(&mut session, Command::Snapshot);
     assert_eq!(reply["frame"]["save_status"], "failed");
     assert_eq!(reply["frame"]["notification"]["tone"], "error");
     assert_eq!(session.app.workspace.notes(), std::slice::from_ref(&note));
@@ -455,7 +451,7 @@ fn gtk_transition_restore_reports_backup_health_failure_and_retries_on_close() {
     let temp = tempfile::tempdir().unwrap();
     let (completed, events) = std::sync::mpsc::channel();
     let mut session = Session::open_with_completion(
-        OpenOptionsJson {
+        SessionOptions {
             data_directory: Some(temp.path().to_path_buf()),
         },
         move || {
@@ -476,13 +472,11 @@ fn gtk_transition_restore_reports_backup_health_failure_and_retries_on_close() {
     )
     .unwrap();
     session
-        .execute_json(json!({"command":"import_notebook", "json": transition}))
+        .apply(Command::ImportNotebook {
+            json: transition.clone(),
+        })
         .unwrap();
-    assert!(
-        session
-            .execute_json(json!({"command":"accept_confirm"}))
-            .is_ok()
-    );
+    assert!(session.apply(Command::AcceptConfirm).is_ok());
     assert_eq!(session.app.workspace.notes(), std::slice::from_ref(&note));
     events
         .recv_timeout(std::time::Duration::from_secs(5))

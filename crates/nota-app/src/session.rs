@@ -9,8 +9,6 @@ use nota_core::exchange::{ExchangeError, ImportDestination, export_notebook, sta
 use nota_core::markdown_editing::{ByteSelection, apply_markdown_command};
 use nota_core::tag_rules::collect_note_tags;
 use nota_core::transition::ThemePreference;
-use serde::Deserialize;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
 use nota_core::note_workspace::FocusIntent;
@@ -19,18 +17,17 @@ use nota_core::product::{
 };
 
 use crate::app::{AppModel, AppliedImport, NotificationTone, SaveStatus};
-use crate::command::{Command, Effect, FormatEdit, TextSelection, decode_command};
+use crate::command::{Command, Effect, FormatEdit};
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
-use crate::preview::{PreviewLayout, external_navigation_target, preview_document};
+use crate::preview::external_navigation_target;
 use crate::storage::{
     CollectionEnvelope, LoadOutcome, NativeRecovery, NativeStore, Preferences, StorageError,
     write_atomic,
 };
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OpenOptionsJson {
+#[derive(Debug, Default)]
+pub struct SessionOptions {
     pub data_directory: Option<PathBuf>,
 }
 
@@ -46,10 +43,6 @@ impl SessionError {
             code,
             message: message.to_string(),
         }
-    }
-
-    pub fn reply(&self) -> Value {
-        json!({"ok": false, "error": {"code": self.code, "message": self.message}})
     }
 }
 
@@ -81,12 +74,12 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(options: OpenOptionsJson) -> Result<Self, SessionError> {
+    pub fn open(options: SessionOptions) -> Result<Self, SessionError> {
         Self::open_with_completion(options, || {})
     }
 
     pub fn open_with_completion(
-        options: OpenOptionsJson,
+        options: SessionOptions,
         completed: impl Fn() + Send + 'static,
     ) -> Result<Self, SessionError> {
         let store = match options.data_directory {
@@ -225,13 +218,6 @@ impl Session {
         Ok(effect)
     }
 
-    pub fn execute_json(&mut self, value: Value) -> Result<Value, SessionError> {
-        let command = decode_command(&value)
-            .map_err(|error| SessionError::new("invalid_argument", error.message))?;
-        let effect = self.apply(command)?;
-        Ok(self.reply_json(effect))
-    }
-
     pub fn take_focus_title(&mut self) -> bool {
         self.app.workspace.take_focus_intent() == FocusIntent::NoteTitle
     }
@@ -246,11 +232,11 @@ impl Session {
 
     fn dispatch(&mut self, command: Command) -> Result<Effect, SessionError> {
         match command {
-            Command::Snapshot {} => {}
-            Command::NewNote {} => {
+            Command::Snapshot => {}
+            Command::NewNote => {
                 self.app.quick_capture();
             }
-            Command::Flush {} => self.flush()?,
+            Command::Flush => self.flush()?,
             Command::Resize { width_px } => {
                 self.app.resize(width_px);
             }
@@ -258,11 +244,11 @@ impl Session {
                 self.app.set_view_mode(mode);
             }
             Command::SetTheme { theme } => self.store_theme(theme)?,
-            Command::ToggleTheme {} => {
+            Command::ToggleTheme => {
                 let theme = self.app.toggle_theme();
                 self.store_theme(theme)?;
             }
-            Command::ToggleNavigation {} => {
+            Command::ToggleNavigation => {
                 self.app.toggle_navigation();
             }
             Command::SelectNote { id } => {
@@ -323,13 +309,13 @@ impl Session {
                 self.clear_prompt();
                 self.confirm = Some(ConfirmKind::Permanent(id));
             }
-            Command::AskClearDeleted {} => {
+            Command::AskClearDeleted => {
                 self.clear_prompt();
                 if self.app.request_clear_all() {
                     self.confirm = Some(ConfirmKind::Clear);
                 }
             }
-            Command::AcceptConfirm {} => match self.confirm.take() {
+            Command::AcceptConfirm => match self.confirm.take() {
                 Some(ConfirmKind::Delete(id)) => {
                     self.require_note(id, false)?;
                     self.app.confirm_delete();
@@ -348,7 +334,7 @@ impl Session {
                     ));
                 }
             },
-            Command::DismissConfirm {} => match self.confirm.take() {
+            Command::DismissConfirm => match self.confirm.take() {
                 Some(ConfirmKind::Delete(_)) => {
                     self.app.cancel_delete();
                 }
@@ -384,40 +370,25 @@ impl Session {
                 write_atomic(&path, exported.json.as_bytes())?;
                 self.record_successful_notes_export(exported.health)?;
             }
-            Command::RestorePrevious {} => {
+            Command::RestorePrevious => {
                 resolve_recovery(&mut self.app, &self.store, &mut self.recovery, false)?;
             }
-            Command::StartEmpty {} => {
+            Command::StartEmpty => {
                 resolve_recovery(&mut self.app, &self.store, &mut self.recovery, true)?;
             }
             Command::Format {
                 content,
-                selection,
+                start,
+                end,
                 kind,
             } => {
-                let selection = selection_bytes(&content, selection)?;
+                let selection = ByteSelection::new(&content, start, end)
+                    .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
                 let formatted = apply_markdown_command(&content, selection, kind);
-                let caret_utf16 = formatted.content[..formatted.caret_byte]
-                    .encode_utf16()
-                    .count();
                 return Ok(Effect::Edit(FormatEdit {
                     content: formatted.content,
-                    caret_utf16,
                     caret_byte: formatted.caret_byte,
                 }));
-            }
-            Command::Preview { title, content } => {
-                let dark = self.app.theme == ThemePreference::Dark;
-                let layout = if self.app.view_mode != EditorViewMode::Split {
-                    PreviewLayout::Reading
-                } else if self.app.layout.title_px < 39.0 {
-                    PreviewLayout::SplitNarrow
-                } else {
-                    PreviewLayout::Split
-                };
-                return Ok(Effect::Preview(preview_document(
-                    &title, &content, dark, layout,
-                )));
             }
             Command::ExternalNavigation {
                 uri,
@@ -427,16 +398,16 @@ impl Session {
                     external_navigation_target(&uri, user_activated).map(|uri| uri.to_string()),
                 ));
             }
-            Command::ApplyTagCleanup {} => {
+            Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();
             }
             Command::AcceptTagSuggestion { input } => {
                 self.app.accept_tag_suggestion(input);
             }
-            Command::StartEditTags {} => {
+            Command::StartEditTags => {
                 self.app.start_edit_tags();
             }
-            Command::FinishEditTags {} => {
+            Command::FinishEditTags => {
                 self.app.finish_edit_tags();
             }
             Command::DismissNotification { generation } => {
@@ -525,20 +496,6 @@ impl Session {
                 "The requested note no longer exists",
             ))
         }
-    }
-
-    pub fn reply_json(&self, effect: Effect) -> Value {
-        let result = match &effect {
-            Effect::Frame(_) => Value::Null,
-            Effect::Edit(edit) => json!({
-                "content": edit.content,
-                "caret_utf16": edit.caret_utf16,
-                "caret_byte": edit.caret_byte
-            }),
-            Effect::Preview(html) => json!({ "html": html }),
-            Effect::External(uri) => json!({ "uri": uri }),
-        };
-        json!({"ok": true, "frame": self.frame(), "result": result})
     }
 
     pub fn frame(&self) -> Frame {
@@ -685,30 +642,18 @@ enum ConfirmKind {
 fn allowed_during_recovery(command: &Command) -> bool {
     matches!(
         command,
-        Command::Snapshot {}
-            | Command::Flush {}
-            | Command::RestorePrevious {}
-            | Command::StartEmpty {}
+        Command::Snapshot
+            | Command::Flush
+            | Command::RestorePrevious
+            | Command::StartEmpty
             | Command::ImportNotebook { .. }
-            | Command::AcceptConfirm {}
-            | Command::DismissConfirm {}
-            | Command::Preview { .. }
+            | Command::AcceptConfirm
+            | Command::DismissConfirm
             | Command::Format { .. }
             | Command::ExternalNavigation { .. }
             | Command::Resize { .. }
             | Command::DismissNotification { .. }
     )
-}
-
-fn selection_bytes(content: &str, selection: TextSelection) -> Result<ByteSelection, SessionError> {
-    let (start, end) = match selection {
-        TextSelection::Utf8 { start, end } => (start, end),
-        TextSelection::Utf16 { start, end } => {
-            (utf16_to_byte(content, start)?, utf16_to_byte(content, end)?)
-        }
-    };
-    ByteSelection::new(content, start, end)
-        .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))
 }
 
 fn load_profile(
@@ -753,22 +698,4 @@ fn exchange_error(error: ExchangeError) -> SessionError {
         | ExchangeError::UnsupportedKind(_) => "invalid_backup",
     };
     SessionError::new(code, error)
-}
-
-fn utf16_to_byte(content: &str, offset: usize) -> Result<usize, SessionError> {
-    let mut units = 0;
-    for (byte, character) in content.char_indices() {
-        if units == offset {
-            return Ok(byte);
-        }
-        units += character.len_utf16();
-    }
-    if units == offset {
-        Ok(content.len())
-    } else {
-        Err(SessionError::new(
-            "invalid_selection",
-            "Selection splits a surrogate pair or exceeds the content",
-        ))
-    }
 }

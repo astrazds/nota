@@ -19,6 +19,7 @@ and [CONTRIBUTING.md](../../CONTRIBUTING.md) for commands.
 | [0010: AppImage distribution](0010-appimage-first-native-distribution.md) | Active Linux packaging decision. Windows uses the ZIP described in ADR-0012. Repeat the AppImage rehearsal for relevant Linux changes. |
 | [0011: Nota identifiers](0011-product-name-nota.md) | Active. Legacy identifiers remain accepted for migration. |
 | [0012: Windows frontend](0012-windows-native-frontend.md) | Implemented. WinUI and GTK share the Rust application and storage rules. Distribution starts with an unsigned Windows x64 ZIP. |
+| [0013: One GPUI frontend](0013-gpui-single-frontend.md) | Proposed. Would replace the GTK and WinUI frontends with one Rust shell. No code has changed. |
 
 Source cutover, a stable release, and hosted browser retirement are separate
 milestones. Completion of a local rehearsal does not itself publish or retire

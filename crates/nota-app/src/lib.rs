@@ -22,6 +22,6 @@ pub use nota_core::note_list_interaction::{NoteListDisplayState, SEARCH_DEBOUNCE
 pub use nota_core::note_workspace::FocusIntent;
 pub use nota_core::product::{ProductText, Prompt};
 pub use nota_core::transition::{ThemePreference, TransitionError, export_desktop_transition};
-pub use session::{OpenOptionsJson, Session, SessionError};
+pub use session::{Session, SessionError, SessionOptions};
 
 pub const APPLICATION_ID: &str = "net.astrazds.Nota";

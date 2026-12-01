@@ -1,6 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, Textarea};
+use gpui_kit::component::label::Label;
 use gpui_kit::component::text::{MarkdownExtensions, TextView};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -221,7 +222,11 @@ impl Shell {
                     .flex_1()
                     .justify_end()
                     .gap_3()
-                    .children(self.error.clone())
+                    .child(
+                        div()
+                            .id("shell-error")
+                            .children(self.error.clone().map(Label::new)),
+                    )
                     .child(self.frame.save_status.clone()),
             )
     }

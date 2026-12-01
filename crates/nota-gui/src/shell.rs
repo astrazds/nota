@@ -36,10 +36,11 @@ pub struct Shell {
     tags: Entity<InputState>,
     tags_loaded: bool,
     deleted_open: bool,
-    cancel_focus: FocusHandle,
+    backup_open: bool,
+    modal_focus: FocusHandle,
     dialog_focus: FocusHandle,
-    /// What had focus before the confirmation opened. `Some` while it is open.
-    focus_before_confirm: Option<Option<FocusHandle>>,
+    /// What had focus before a modal opened. `Some` while one is open.
+    focus_before_modal: Option<Option<FocusHandle>>,
     error: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
     _saves: Task<()>,
@@ -94,9 +95,10 @@ impl Shell {
             tags,
             tags_loaded: false,
             deleted_open: false,
-            cancel_focus: cx.focus_handle(),
+            backup_open: false,
+            modal_focus: cx.focus_handle(),
             dialog_focus: cx.focus_handle(),
-            focus_before_confirm: None,
+            focus_before_modal: None,
             error: None,
             _subscriptions: subscriptions,
             _saves: saves,
@@ -187,19 +189,85 @@ impl Shell {
             self.load_tags(window, cx);
             self.tags.update(cx, |state, cx| state.focus(window, cx));
         }
-        match (
-            self.frame.confirm.is_some(),
-            self.focus_before_confirm.take(),
-        ) {
+        match (self.modal_is_open(), self.focus_before_modal.take()) {
             (true, None) => {
-                self.focus_before_confirm = Some(window.focused(cx));
-                self.cancel_focus.focus(window, cx);
+                self.focus_before_modal = Some(window.focused(cx));
+                self.modal_focus.focus(window, cx);
             }
-            (true, before) => self.focus_before_confirm = before,
+            (true, before) => self.focus_before_modal = before,
             (false, Some(Some(before))) => before.focus(window, cx),
             (false, _) => {}
         }
         cx.notify();
+    }
+
+    fn set_backup_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.backup_open = open;
+        self.painted(window, cx);
+    }
+
+    /// Asks where to write the backup, then exports the whole notebook there.
+    fn save_backup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_backup_open(false, window, cx);
+        let directory = std::env::home_dir().unwrap_or_else(|| self.frame.data_directory.clone());
+        let chosen = cx.prompt_for_new_path(&directory, Some(&self.frame.suggested_export_name));
+        cx.spawn_in(window, async move |shell, cx| {
+            let outcome = match chosen.await {
+                Ok(Ok(Some(path))) => Ok(Command::ExportNotebook { path }),
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(error)) => Err(error.to_string()),
+            };
+            let _ = shell.update_in(cx, |shell, window, cx| shell.finish(outcome, window, cx));
+        })
+        .detach();
+    }
+
+    /// Asks for a backup file and stages it. The `Session` then asks for confirmation.
+    fn restore_backup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_backup_open(false, window, cx);
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Restore from backup".into()),
+        });
+        cx.spawn_in(window, async move |shell, cx| {
+            let path = match chosen.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Ok(None)) | Err(_) => None,
+                Ok(Err(error)) => {
+                    let outcome = Err(error.to_string());
+                    let _ =
+                        shell.update_in(cx, |shell, window, cx| shell.finish(outcome, window, cx));
+                    return;
+                }
+            };
+            let Some(path) = path else {
+                return;
+            };
+            let outcome = cx
+                .background_spawn(async move { std::fs::read_to_string(path) })
+                .await
+                .map(|json| Command::ImportNotebook { json })
+                .map_err(|error| format!("The backup file could not be read: {error}"));
+            let _ = shell.update_in(cx, |shell, window, cx| shell.finish(outcome, window, cx));
+        })
+        .detach();
+    }
+
+    fn finish(
+        &mut self,
+        outcome: Result<Command, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match outcome {
+            Ok(command) => self.dispatch(command, window, cx),
+            Err(message) => {
+                self.error = Some(message.into());
+                cx.notify();
+            }
+        }
     }
 
     fn editor_changed<E>(
@@ -319,6 +387,6 @@ impl Render for Shell {
                     .child(self.editor(cx)),
             )
             .child(self.footer(cx))
-            .children(self.confirmation(cx))
+            .children(self.modal(cx))
     }
 }

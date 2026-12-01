@@ -1,5 +1,4 @@
 use gpui_kit::base::FocusTrapElement as _;
-use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::*;
@@ -8,33 +7,34 @@ use nota_app::command::Command;
 
 use super::Shell;
 
+type Dismiss = fn(&mut Shell, &mut Window, &mut Context<Shell>);
+
 impl Shell {
-    /// The confirmation the `Session` is waiting on. It covers the window, keeps
-    /// Tab inside the dialog, and closes on Escape. Focus starts on Cancel.
-    pub(super) fn confirmation(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let prompt = self.frame.confirm.as_ref()?;
-        let buttons = div()
-            .h_flex()
-            .justify_end()
-            .gap_2()
-            .child(
-                Button::new("confirm-cancel")
-                    .label("Cancel")
-                    .track_focus(&self.cancel_focus)
-                    .on_click(cx.listener(|shell, _, window, cx| {
-                        shell.dispatch(Command::DismissConfirm, window, cx);
-                    })),
-            )
-            .child(
-                Button::new("confirm-accept")
-                    .label(prompt.action.clone())
-                    .danger()
-                    .on_click(cx.listener(|shell, _, window, cx| {
-                        shell.dispatch(Command::AcceptConfirm, window, cx);
-                    })),
-            );
-        let dialog = div()
-            .id("confirm")
+    /// The one modal that is open, if any. A confirmation wins over the Backup panel.
+    pub(super) fn modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.frame.confirm.is_some() {
+            self.confirmation(cx)
+        } else if self.backup_open {
+            Some(self.backup_panel(cx))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn modal_is_open(&self) -> bool {
+        self.frame.confirm.is_some() || self.backup_open
+    }
+
+    /// Covers the window, keeps Tab inside the panel, and dismisses on Escape.
+    fn modal_frame(
+        &self,
+        id: &'static str,
+        dismiss: Dismiss,
+        content: Div,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let panel = content
+            .id(id)
             .v_flex()
             .gap_3()
             .p_4()
@@ -44,26 +44,93 @@ impl Shell {
             .border_1()
             .border_color(cx.theme().border)
             .bg(cx.theme().background)
-            .on_key_down(cx.listener(|shell, event: &KeyDownEvent, window, cx| {
+            .on_key_down(cx.listener(move |shell, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    shell.dispatch(Command::DismissConfirm, window, cx);
+                    dismiss(shell, window, cx);
                 }
             }))
+            .focus_trap(id, &self.dialog_focus);
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(cx.theme().overlay)
+            .child(panel)
+            .into_any_element()
+    }
+
+    /// The confirmation the `Session` is waiting on. Focus starts on Cancel.
+    fn confirmation(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let prompt = self.frame.confirm.as_ref()?;
+        let dismiss: Dismiss = |shell, window, cx| {
+            shell.dispatch(Command::DismissConfirm, window, cx);
+        };
+        let buttons = div()
+            .h_flex()
+            .justify_end()
+            .gap_2()
+            .child(
+                Button::new("confirm-cancel")
+                    .label("Cancel")
+                    .track_focus(&self.modal_focus)
+                    .on_click(cx.listener(move |shell, _, window, cx| dismiss(shell, window, cx))),
+            )
+            .child(
+                Button::new("confirm-accept")
+                    .label(prompt.action.clone())
+                    .danger()
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.dispatch(Command::AcceptConfirm, window, cx);
+                    })),
+            );
+        let content = div()
             .child(Label::new(prompt.title.clone()).font_weight(FontWeight::SEMIBOLD))
             .child(Label::new(prompt.body.clone()))
-            .child(buttons)
-            .test_support()
-            .focus_trap("confirm-trap", &self.dialog_focus);
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .occlude()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(cx.theme().overlay)
-                .child(dialog),
-        )
+            .child(buttons);
+        Some(self.modal_frame("confirm", dismiss, content, cx))
+    }
+
+    /// Backup Health with the two file actions. Focus starts on Close.
+    fn backup_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let dismiss: Dismiss = |shell, window, cx| shell.set_backup_open(false, window, cx);
+        let actions = div()
+            .v_flex()
+            .gap_2()
+            .child(
+                Button::new("save-backup")
+                    .label("Save backup")
+                    .primary()
+                    .on_click(cx.listener(|shell, _, window, cx| shell.save_backup(window, cx))),
+            )
+            .child(
+                Button::new("restore-backup")
+                    .label("Restore from backup")
+                    .on_click(cx.listener(|shell, _, window, cx| {
+                        shell.restore_backup(window, cx);
+                    })),
+            );
+        let content = div()
+            .child(Label::new("Backup").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new(self.frame.backup_health.clone()))
+            .children(
+                Some(self.frame.backup_detail.clone())
+                    .filter(|detail| *detail != self.frame.backup_health)
+                    .map(Label::new),
+            )
+            .child(actions)
+            .child(
+                div().h_flex().justify_end().child(
+                    Button::new("close-backup")
+                        .label("Close")
+                        .track_focus(&self.modal_focus)
+                        .on_click(
+                            cx.listener(move |shell, _, window, cx| dismiss(shell, window, cx)),
+                        ),
+                ),
+            );
+        self.modal_frame("backup", dismiss, content, cx)
     }
 }

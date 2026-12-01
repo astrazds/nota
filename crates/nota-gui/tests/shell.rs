@@ -462,12 +462,12 @@ fn deleted_count(shell: &Entity<Shell>, cx: &mut TestAppContext) -> usize {
 fn deleting_a_note_asks_first_with_focus_on_cancel_and_blocks_the_window(cx: &mut TestAppContext) {
     let (_profile, window, shell) = open_fixture(cx);
     act(cx, window, |window, cx| {
-        assert!(window.try_find("confirm").is_none());
+        assert!(window.try_find("confirm-cancel").is_none());
         window.click("delete-note", cx);
     });
     act(cx, window, |window, cx| {
         assert_eq!(window.find("confirm-cancel").focused(), Some(true));
-        let painted = painted_in(window, cx, "confirm-trap");
+        let painted = painted_in(window, cx, "confirm");
         assert!(painted.contains(&"Move to Recently Deleted?".to_string()));
         assert!(
             painted.iter().any(|text| text.contains("Release plan")),
@@ -485,7 +485,7 @@ fn deleting_a_note_asks_first_with_focus_on_cancel_and_blocks_the_window(cx: &mu
 
     act(cx, window, |window, cx| window.press("enter", cx));
     act(cx, window, |window, _| {
-        assert!(window.try_find("confirm").is_none());
+        assert!(window.try_find("confirm-cancel").is_none());
     });
     assert_eq!(row_titles(&shell, cx).len(), 2, "Enter chose Cancel");
 
@@ -520,7 +520,7 @@ fn recently_deleted_restores_one_note_and_deletes_another_for_good(cx: &mut Test
         window.click(format!("delete-{remaining}"), cx);
     });
     act(cx, window, |window, cx| {
-        let painted = painted_in(window, cx, "confirm-trap");
+        let painted = painted_in(window, cx, "confirm");
         assert!(painted.contains(&"Delete this note permanently?".to_string()));
         window.click("confirm-accept", cx);
     });
@@ -549,7 +549,7 @@ fn clear_all_names_the_count_and_keeps_everything_on_cancel(cx: &mut TestAppCont
         window.click("clear-recently-deleted", cx);
     });
     act(cx, window, |window, cx| {
-        let painted = painted_in(window, cx, "confirm-trap");
+        let painted = painted_in(window, cx, "confirm");
         assert!(
             painted
                 .iter()
@@ -565,4 +565,95 @@ fn clear_all_names_the_count_and_keeps_everything_on_cancel(cx: &mut TestAppCont
     });
     act(cx, window, |window, cx| window.click("confirm-accept", cx));
     assert_eq!(deleted_count(&shell, cx), 0);
+}
+
+fn fixture_backup(directory: &Path) -> std::path::PathBuf {
+    let source = directory.join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::copy(FIXTURE, source.join("collection.json")).unwrap();
+    let backup = directory.join("backup.json");
+    let mut session = Session::open(SessionOptions {
+        data_directory: Some(source),
+    })
+    .unwrap();
+    session
+        .apply(nota_app::command::Command::ExportNotebook {
+            path: backup.clone(),
+        })
+        .unwrap();
+    backup
+}
+
+#[gpui_kit::test]
+fn save_backup_writes_the_whole_notebook_where_the_user_chooses(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        assert!(window.try_find("save-backup").is_none());
+        window.click("open-backup", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("close-backup").focused(), Some(true));
+        let painted = painted_in(window, cx, "backup");
+        assert!(painted.contains(&"Backup".to_string()), "{painted:?}");
+        window.click("save-backup", cx);
+    });
+    assert!(cx.did_prompt_for_new_path());
+    let target = profile.path().join("chosen.json");
+    let chosen = target.clone();
+    cx.simulate_new_path_selection(move |_| Some(chosen));
+    cx.run_until_parked();
+
+    let raw = std::fs::read_to_string(&target).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(saved["kind"], "nota.desktop_transition");
+    assert_eq!(saved["notes"].as_array().unwrap().len(), 2);
+    assert_eq!(saved["recently_deleted_notes"].as_array().unwrap().len(), 1);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.frame().backup_health, "Up to date");
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find("save-backup").is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn restore_from_backup_previews_the_file_and_restores_an_empty_notebook(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let backup = fixture_backup(profile.path());
+    let empty = profile.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    let (window, shell) = open_shell(&empty, cx);
+    let choose = |cx: &mut TestAppContext, path: Option<std::path::PathBuf>| {
+        act(cx, window, |window, cx| {
+            if window.try_find("open-backup").is_none() {
+                window.click("toggle-notes", cx);
+            }
+            window.click("open-backup", cx);
+        });
+        act(cx, window, |window, cx| window.click("restore-backup", cx));
+        assert!(cx.did_prompt_for_paths());
+        cx.simulate_path_prompt_response(move |_| path.map(|path| vec![path]));
+        cx.run_until_parked();
+    };
+
+    choose(cx, None);
+    shell.read_with(cx, |shell, _| assert!(shell.frame().confirm.is_none()));
+
+    let garbage = profile.path().join("garbage.json");
+    std::fs::write(&garbage, "not a backup").unwrap();
+    choose(cx, Some(garbage));
+    act(cx, window, |window, cx| {
+        assert!(!painted_in(window, cx, "shell-error").is_empty());
+    });
+    assert!(row_titles(&shell, cx).is_empty());
+
+    choose(cx, Some(backup));
+    act(cx, window, |window, cx| {
+        assert!(painted_in(window, cx, "shell-error").is_empty());
+        assert_eq!(window.find("confirm-cancel").focused(), Some(true));
+        window.click("confirm-accept", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan", "日本語 📝"]);
+    assert_eq!(deleted_count(&shell, cx), 1);
 }

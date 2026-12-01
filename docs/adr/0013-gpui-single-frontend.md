@@ -301,9 +301,27 @@ Open in this slice:
 - Painted-text assertions see `Label` and `TextView`, and the element path
   ends at the focus trap id, not the inner `div` id.
 
+Done: Backup.
+
+- Product decision, 2026-12-01: the names **Backup / Export** and
+  **Import / Restore** are retired. One **Backup** control opens a Backup
+  panel with Backup Health and two actions, **Save backup** and
+  **Restore from backup**. Both stay, because one writes a file and the
+  other reads one.
+- **Save backup** asks for a path with the native save dialog and sends
+  `Command::ExportNotebook`. **Restore from backup** asks for a file, reads
+  it off the UI thread, and sends `Command::ImportNotebook`. The existing
+  confirmation dialog shows the Backup Import Preview.
+- The permanent-delete prompt in `nota-core` and CONTEXT.md use the new
+  names. The user guide still uses the old ones until phase 6.
+- Headless tests answer the file dialogs through the GPUI test platform.
+  They cover the saved file, Backup Health, a cancelled dialog, an
+  unreadable file, and a restore into an empty notebook.
+
+Open in this slice: the native file dialogs were not opened in a live run.
+
 Remaining slices: Quick Capture
-and focus; **Backup / Export**
-and **Import / Restore**; Storage Recovery; Settings, Theme, and Markdown
+and focus; Storage Recovery; Settings, Theme, and Markdown
 help; Global Notification.
 
 ## Risks

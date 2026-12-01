@@ -1,6 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
+use gpui_kit::component::label::Label;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -157,6 +158,18 @@ impl Shell {
             )
             .children(rows)
             .child(recently_deleted)
+            .child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .p_3()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(Button::new("open-backup").label("Backup").on_click(
+                        cx.listener(|shell, _, window, cx| shell.set_backup_open(true, window, cx)),
+                    ))
+                    .child(Label::new(frame.backup_health.clone())),
+            )
             .test_support()
     }
 }

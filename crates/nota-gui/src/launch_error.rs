@@ -44,7 +44,7 @@ pub fn open(message: String, cx: &mut App) -> Result<AnyWindowHandle> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(420.), px(200.)),
+            size(px(420.), px(280.)),
             cx,
         ))),
         titlebar: Some(TitlebarOptions {

@@ -342,6 +342,37 @@ fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
 }
 
 #[test]
+fn staging_an_import_says_backup_ready_and_dismissing_it_says_cancelled() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = open(temp.path());
+    let backup =
+        export_flat_collection_backup(&[Note::new("Ïmported".into(), "body".into())]).unwrap();
+    let notice = |frame: Frame| {
+        frame
+            .notification
+            .map(|notification| (notification.message, notification.tone))
+    };
+
+    let staged = command(&mut session, Command::ImportNotebook { json: backup });
+    assert!(staged.confirm.is_some());
+    assert_eq!(
+        notice(staged),
+        Some(("Backup ready".to_string(), NotificationTone::Success))
+    );
+
+    let dismissed = command(&mut session, Command::DismissConfirm);
+    assert!(dismissed.confirm.is_none());
+    assert_eq!(
+        notice(dismissed),
+        Some((
+            "Backup import cancelled".to_string(),
+            NotificationTone::Progress
+        ))
+    );
+    assert!(session.app.workspace.notes().is_empty());
+}
+
+#[test]
 fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise() {
     use nota_core::transition::{ThemePreference, export_desktop_transition};
     let temp = tempfile::tempdir().unwrap();

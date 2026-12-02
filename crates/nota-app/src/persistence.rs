@@ -5,6 +5,7 @@ use std::time::Duration;
 use crate::storage::{CollectionEnvelope, NativeStore, StorageError};
 
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(300);
+const SAVE_RETRY: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 enum Command {
@@ -73,12 +74,14 @@ fn run_worker(
 ) {
     let mut persisted_revision = 0;
     let mut pending: Option<(u64, CollectionEnvelope)> = None;
-    // A failed save keeps `pending` but waits for the next Save or Flush.
+    // A failed save keeps `pending`. It reports once, then retries quietly.
     let mut idle_save_due = false;
 
     loop {
         match receiver.recv_timeout(if idle_save_due {
             SAVE_DEBOUNCE
+        } else if pending.is_some() {
+            SAVE_RETRY
         } else {
             Duration::from_secs(60)
         }) {
@@ -100,6 +103,11 @@ fn run_worker(
             Err(RecvTimeoutError::Timeout) if idle_save_due => {
                 idle_save_due = false;
                 completed(flush_pending(&store, &mut pending, &mut persisted_revision));
+            }
+            Err(RecvTimeoutError::Timeout) if pending.is_some() => {
+                if let Ok(revision) = flush_pending(&store, &mut pending, &mut persisted_revision) {
+                    completed(Ok(revision));
+                }
             }
             Err(RecvTimeoutError::Timeout) => {}
             Ok(Command::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
@@ -160,6 +168,42 @@ mod tests {
             store.load_collection().unwrap(),
             LoadOutcome::Ready(revision_two)
         );
+    }
+
+    #[test]
+    fn a_failed_save_is_written_without_a_new_edit_once_the_disk_recovers() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = NativeStore::at(temp.path());
+        let collection_path = temp.path().join("collection.json");
+        std::fs::create_dir(&collection_path).unwrap();
+        let (completed, events) = mpsc::channel();
+        let worker = PersistenceWorker::start(store.clone(), move |result| {
+            completed.send(result).unwrap();
+        });
+        let collection = CollectionEnvelope::new(
+            vec![Note::new("Kept".to_string(), String::new())],
+            Vec::new(),
+        );
+
+        assert!(worker.schedule(1, collection.clone()));
+        assert!(
+            events
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .is_err()
+        );
+        std::fs::remove_dir(&collection_path).unwrap();
+
+        assert_eq!(
+            events.recv_timeout(SAVE_RETRY * 3).unwrap().unwrap(),
+            1,
+            "the worker retries on its own"
+        );
+        assert_eq!(
+            store.load_collection().unwrap(),
+            LoadOutcome::Ready(collection)
+        );
+        drop(worker);
     }
 
     #[test]

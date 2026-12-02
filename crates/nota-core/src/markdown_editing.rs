@@ -157,7 +157,7 @@ fn mark_lines(
     let mut start_shift = 0;
     for line_start in line_starts {
         let line = &content[line_start..];
-        let blank = line.is_empty() || line.starts_with('\n');
+        let blank = line.is_empty() || line.starts_with('\n') || line.starts_with("\r\n");
         if line.starts_with(marker) || (several_lines && blank) {
             continue;
         }
@@ -324,6 +324,15 @@ mod tests {
         assert_eq!(
             format(content, 0, end, MarkdownCommand::BulletList).0,
             "- one\n- two\nthree"
+        );
+    }
+
+    #[test]
+    fn a_blank_line_with_a_windows_line_ending_gets_no_list_marker() {
+        let content = "a\r\n\r\nb";
+        assert_eq!(
+            format(content, 0, content.len(), MarkdownCommand::BulletList).0,
+            "- a\r\n\r\n- b"
         );
     }
 

@@ -95,8 +95,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w close -ProcessId <pid
   reuse a profile, and `-Exe` for a build that is not `target\debug\nota.exe`.
 - `shot` saves a DPI-aware capture. Read the PNG, and take `-X` and `-Y` for
   `click` from its pixels.
-- `close` closes the window through its title bar. It prints whether the
-  process exited and, if it did, the exit code.
+- `close` closes the window through its title bar. It prints `exited=True`
+  with the exit code, or `exited=False` when the window is still open after
+  eight seconds. For a process that was already gone it prints
+  `exited=True code=unknown`.
 - Every action except `start` refuses a process that is not named `nota`.
 
 The helper posts window messages, so it cannot hold a modifier key. It cannot

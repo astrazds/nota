@@ -105,9 +105,11 @@ switch ($Action) {
         "typed $($Text.Length) characters"
     }
     'close' {
+        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { 'exited=True code=unknown'; return }
         $process = Get-NotaProcess
         # Windows reports an exit code only through a handle opened before the exit.
-        try { $null = $process.Handle } catch { 'exited=True code=unknown'; return }
+        # Call the getter as a method: PowerShell swallows an exception from a property read.
+        try { $null = $process.get_Handle() } catch [InvalidOperationException] { 'exited=True code=unknown'; return }
         $null = $process.CloseMainWindow()
         if ($process.WaitForExit(8000)) { "exited=True code=$($process.ExitCode)" } else { 'exited=False' }
     }

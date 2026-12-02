@@ -73,9 +73,11 @@ fn run_worker(
 ) {
     let mut persisted_revision = 0;
     let mut pending: Option<(u64, CollectionEnvelope)> = None;
+    // A failed save keeps `pending` but waits for the next Save or Flush.
+    let mut idle_save_due = false;
 
     loop {
-        match receiver.recv_timeout(if pending.is_some() {
+        match receiver.recv_timeout(if idle_save_due {
             SAVE_DEBOUNCE
         } else {
             Duration::from_secs(60)
@@ -87,13 +89,16 @@ fn run_worker(
                 let pending_revision = pending.as_ref().map_or(0, |(revision, _)| *revision);
                 if revision > persisted_revision && revision > pending_revision {
                     pending = Some((revision, collection));
+                    idle_save_due = true;
                 }
             }
             Ok(Command::Flush(reply)) => {
+                idle_save_due = false;
                 let result = flush_pending(&store, &mut pending, &mut persisted_revision);
                 let _send_result = reply.send(result);
             }
-            Err(RecvTimeoutError::Timeout) if pending.is_some() => {
+            Err(RecvTimeoutError::Timeout) if idle_save_due => {
+                idle_save_due = false;
                 completed(flush_pending(&store, &mut pending, &mut persisted_revision));
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -211,6 +216,46 @@ mod tests {
         };
         assert_eq!(collection.notes[0].title, "Revision 5");
         assert_eq!(worker.flush().unwrap(), 5);
+    }
+
+    #[test]
+    fn a_failed_idle_save_reports_once_and_waits_for_the_next_save_or_flush() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = NativeStore::at(temp.path());
+        let collection_path = temp.path().join("collection.json");
+        std::fs::create_dir(&collection_path).unwrap();
+        let (completed, events) = mpsc::channel();
+        let worker = PersistenceWorker::start(store.clone(), move |result| {
+            completed.send(result).unwrap();
+        });
+        let latest = CollectionEnvelope::new(
+            vec![Note::new("Latest".to_string(), String::new())],
+            Vec::new(),
+        );
+
+        assert!(worker.schedule(1, CollectionEnvelope::empty()));
+        assert!(
+            events
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .is_err()
+        );
+        thread::sleep(SAVE_DEBOUNCE * 5);
+        assert_eq!(events.try_iter().count(), 0, "no retry without a new Save");
+
+        assert!(worker.schedule(2, latest.clone()));
+        assert!(
+            events
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .is_err()
+        );
+        thread::sleep(SAVE_DEBOUNCE * 5);
+        assert_eq!(events.try_iter().count(), 0, "no retry without a new Save");
+
+        std::fs::remove_dir(&collection_path).unwrap();
+        assert_eq!(worker.flush().unwrap(), 2);
+        assert_eq!(store.load_collection().unwrap(), LoadOutcome::Ready(latest));
     }
 
     #[test]

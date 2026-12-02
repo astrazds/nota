@@ -61,9 +61,9 @@ fn parse_line_prefix(line: &str) -> (usize, Option<(LineMarker, usize)>) {
     let line = line.split(['\r', '\n']).next().unwrap_or_default();
     let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
     let rest = &line[indent..];
-    // A marker ends at a space or at the end of the line.
-    let ends_marker = |after: &str| after.is_empty() || after.starts_with(' ');
-    let spaced = |len: usize| len + usize::from(rest[len..].starts_with(' '));
+    // A marker ends at a space, a tab, or the end of the line.
+    let ends_marker = |after: &str| after.is_empty() || after.starts_with([' ', '\t']);
+    let spaced = |len: usize| len + usize::from(rest[len..].starts_with([' ', '\t']));
     let hashes = rest.len() - rest.trim_start_matches('#').len();
     let marker = if (1..=6).contains(&hashes) && ends_marker(&rest[hashes..]) {
         Some((LineMarker::Heading, spaced(hashes)))
@@ -447,6 +447,18 @@ mod tests {
         assert!(selection.is_empty());
         let after = body[selection.start..].to_string();
         (body, after)
+    }
+
+    #[test]
+    fn a_marker_followed_by_a_tab_is_replaced_not_stacked() {
+        assert_eq!(
+            format_line("-\titém", MarkdownCommand::TaskList).0,
+            "- [ ] itém"
+        );
+        assert_eq!(
+            format_line("#\tTïtle", MarkdownCommand::Heading).0,
+            "## Tïtle"
+        );
     }
 
     #[test]

@@ -493,3 +493,23 @@ fn transition_restore_reports_backup_health_failure_and_retries_on_close() {
     assert_eq!(reopened.app.theme, ThemePreference::Light);
     assert_eq!(reopened.app.backup_health, Some(health));
 }
+
+#[test]
+fn an_unreadable_collection_fails_to_open_instead_of_entering_storage_recovery() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(temp.path().join("collection.json")).unwrap();
+
+    let opened = Session::open(SessionOptions {
+        data_directory: Some(temp.path().to_path_buf()),
+    });
+
+    let recovery = opened
+        .as_ref()
+        .ok()
+        .map(|session| frame_of(session)["recovery"].clone());
+    assert_eq!(
+        recovery, None,
+        "an IO read error must not open Storage Recovery"
+    );
+    assert_eq!(opened.err().map(|error| error.code), Some("storage"));
+}

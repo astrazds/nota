@@ -165,16 +165,7 @@ impl NativeStore {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(LoadOutcome::Ready(CollectionEnvelope::empty()));
             }
-            Err(source) => {
-                let previous_snapshot = fs::read(self.previous_collection_path())
-                    .ok()
-                    .and_then(|previous| parse_collection(&previous).ok());
-                return Ok(LoadOutcome::Recovery(NativeRecovery {
-                    corrupt_collection_path: collection_path,
-                    previous_snapshot,
-                    reason: source.to_string(),
-                }));
-            }
+            Err(source) => return Err(io_error(collection_path, source)),
         };
 
         match parse_collection(&raw) {

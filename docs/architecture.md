@@ -171,8 +171,10 @@ and WinUI release is in `crates/nota-gui/tests/fixtures/`.
 `NativeStore` validates the active and Recently Deleted collections together.
 It writes `collection.json` atomically and retains `collection.previous.json`
 as the last valid pair. Preferences and Backup Health have separate files.
-`preferences.json` holds Theme and the window size. Unreadable collection data
-enters `LoadOutcome::Recovery`. It is never silently replaced with starter
+`preferences.json` holds Theme and the window size. Collection bytes that do
+not parse or validate enter `LoadOutcome::Recovery`. A read error is a
+`StorageError::Io`, and `Session::open` fails. Bad data is never silently
+replaced with starter
 Notes.
 
 `Session` holds an exclusive OS file lock on `profile.lock` for its lifetime.

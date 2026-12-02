@@ -135,8 +135,9 @@ profile's LocalStorage directly.
 
 ## Recover unreadable saved data
 
-When Nota cannot read its saved collection, it opens Storage Recovery. The
-panel shows the reason and blocks editing until one action succeeds. It has no
+When Nota reads its saved collection but cannot parse or validate it, it opens
+Storage Recovery. If the operating system refuses to read the file, Nota does
+not start and reports the error instead. The panel shows the reason and blocks editing until one action succeeds. It has no
 close button, and Escape does nothing.
 
 - **Restore Previous Snapshot** restores the last valid active and Recently

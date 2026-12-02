@@ -73,10 +73,10 @@ fn line_word_count(line: &str) -> usize {
         .peekable();
     // A ticked box is markup like `[ ]`, but its letter keeps it past the
     // punctuation filter below, so drop it where it marks a task item.
-    if tokens
+    let list_marker = tokens
         .next_if(|token| matches!(*token, "-" | "*" | "+") || is_ordered_list_marker(token))
-        .is_some()
-    {
+        .is_some();
+    if list_marker {
         tokens.next_if(|token| matches!(*token, "[x]" | "[X]"));
     }
     let mut words = tokens
@@ -85,9 +85,10 @@ fn line_word_count(line: &str) -> usize {
                 .any(|ch| !matches!(ch, '#' | '*' | '-' | '+' | '[' | ']' | '>'))
         })
         .peekable();
-    if words
-        .peek()
-        .is_some_and(|word| is_ordered_list_marker(word))
+    if !list_marker
+        && words
+            .peek()
+            .is_some_and(|word| is_ordered_list_marker(word))
     {
         words.next();
     }
@@ -184,6 +185,12 @@ mod tests {
         assert_eq!(count("1. one\n2. two"), 2);
         assert_eq!(count("  9) one\n> 10. two"), 2);
         assert_eq!(count("Chapter 1. ends"), 3);
+    }
+
+    #[test]
+    fn a_number_after_a_list_marker_is_a_word() {
+        let note = Note::new(String::new(), "1. 2024. Moved house".to_string());
+        assert_eq!(note.word_count(), 3);
     }
 
     #[test]

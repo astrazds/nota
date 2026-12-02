@@ -1077,3 +1077,25 @@ fn a_launch_error_shows_in_a_window_until_close(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.windows().is_empty(), "Close closes the window");
 }
+
+#[gpui_kit::test]
+fn a_long_launch_error_keeps_close_inside_the_window(cx: &mut TestAppContext) {
+    let folder = r"C:\Users\someone\AppData\Local\Nota\deeper-folder-abcdefghijklmnopqrstuvwxyz";
+    let message = format!(
+        "storage operation failed for {}\\collection.json: Access is denied. (os error 5)",
+        [folder; 6].join("\\")
+    );
+    cx.update(|cx| nota_gui::open(Err(message), cx));
+
+    let windows = cx.windows();
+    cx.update_window(windows[0], |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let viewport = window.viewport_size();
+        let close = window.find("launch-error-close").bounds();
+        assert!(
+            close.bottom_right().y <= viewport.height && close.bottom_right().x <= viewport.width,
+            "Close at {close:?} lies outside the {viewport:?} window"
+        );
+    })
+    .unwrap();
+}

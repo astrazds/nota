@@ -19,7 +19,16 @@ impl Render for LaunchError {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(Label::new("Nota could not open").font_weight(FontWeight::SEMIBOLD))
-            .child(Label::new(self.message.clone()))
+            // A long operating-system error scrolls here, so it cannot push Close out of
+            // the fixed-size window.
+            .child(
+                div()
+                    .id("launch-error-message")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(Label::new(self.message.clone())),
+            )
             .child(
                 div().h_flex().justify_end().child(
                     Button::new("launch-error-close")

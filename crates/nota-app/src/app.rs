@@ -13,7 +13,7 @@ use nota_core::tag_rules::{TagSuggestion, parse_tags_input, suggest_existing_tag
 use nota_core::transition::{ThemePreference, TransitionError, import_desktop_transition};
 use uuid::Uuid;
 
-use crate::storage::{CollectionEnvelope, Preferences};
+use crate::storage::{CollectionEnvelope, NativeRecovery, Preferences};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveStatus {
@@ -54,7 +54,7 @@ pub struct AppModel {
     pub notification: Option<GlobalNotification>,
     pub backup_health: Option<BackupHealthRecord>,
     pending_import: Option<StagedImport>,
-    storage_recovery: bool,
+    storage_recovery: Option<NativeRecovery>,
     notification_generation: u64,
     editing_tags: bool,
     revision: u64,
@@ -85,7 +85,7 @@ impl AppModel {
             notification: None,
             backup_health,
             pending_import: None,
-            storage_recovery: false,
+            storage_recovery: None,
             notification_generation: 0,
             editing_tags: false,
             revision: 0,
@@ -331,7 +331,7 @@ impl AppModel {
             }
         };
         self.pending_import = None;
-        self.storage_recovery = false;
+        self.storage_recovery = None;
         Ok(Some(applied))
     }
 
@@ -339,16 +339,20 @@ impl AppModel {
         ImportDestination {
             notes: self.workspace.notes(),
             recently_deleted: self.workspace.recently_deleted_notes(),
-            storage_recovery: self.storage_recovery,
+            storage_recovery: self.storage_recovery.is_some(),
         }
     }
 
-    pub fn set_storage_recovery(&mut self, active: bool) {
-        self.storage_recovery = active;
+    pub fn set_storage_recovery(&mut self, recovery: Option<NativeRecovery>) {
+        self.storage_recovery = recovery;
+    }
+
+    pub fn storage_recovery(&self) -> Option<&NativeRecovery> {
+        self.storage_recovery.as_ref()
     }
 
     pub fn is_in_storage_recovery(&self) -> bool {
-        self.storage_recovery
+        self.storage_recovery.is_some()
     }
 
     pub fn notification_generation(&self) -> u64 {
@@ -434,6 +438,14 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
     use nota_core::transition::export_desktop_transition;
+
+    fn recovery() -> NativeRecovery {
+        NativeRecovery {
+            corrupt_collection_path: "collection.json".into(),
+            previous_snapshot: None,
+            reason: "unreadable".into(),
+        }
+    }
 
     #[test]
     fn quick_capture_edit_search_delete_restore_and_clear_follow_messages() {
@@ -718,11 +730,11 @@ mod tests {
     fn storage_recovery_flag_is_recorded_for_the_session_gate() {
         let mut app = AppModel::new(CollectionEnvelope::empty(), ThemePreference::Light, None);
         assert!(!app.is_in_storage_recovery());
-        app.set_storage_recovery(true);
+        app.set_storage_recovery(Some(recovery()));
         assert!(app.is_in_storage_recovery());
         assert!(app.quick_capture());
         assert_eq!(app.workspace.notes().len(), 1);
-        app.set_storage_recovery(false);
+        app.set_storage_recovery(None);
         assert!(!app.is_in_storage_recovery());
     }
 
@@ -752,7 +764,7 @@ mod tests {
         let imported = nota_core::Note::new("Recovered".to_string(), "From Backup".to_string());
         let json = export_flat_collection_backup(std::slice::from_ref(&imported)).unwrap();
         let mut app = AppModel::new(CollectionEnvelope::empty(), ThemePreference::Light, None);
-        app.set_storage_recovery(true);
+        app.set_storage_recovery(Some(recovery()));
 
         stage_json(&mut app, &json);
         assert!(app.pending_import().is_some());

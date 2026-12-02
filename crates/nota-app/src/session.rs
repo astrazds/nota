@@ -22,8 +22,7 @@ use crate::command::Command;
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
 use crate::storage::{
-    CollectionEnvelope, LoadOutcome, NativeRecovery, NativeStore, Preferences, StorageError,
-    write_atomic,
+    CollectionEnvelope, LoadOutcome, NativeStore, Preferences, StorageError, write_atomic,
 };
 
 #[derive(Debug, Default)]
@@ -63,7 +62,6 @@ impl From<StorageError> for SessionError {
 pub struct Session {
     pub app: AppModel,
     store: NativeStore,
-    recovery: Option<NativeRecovery>,
     preferences: Preferences,
     worker: PersistenceWorker,
     completions: Receiver<Result<u64, StorageError>>,
@@ -106,7 +104,7 @@ impl Session {
             }
             TryLockError::Error(error) => SessionError::new("profile_in_use", error),
         })?;
-        let (app, recovery, preferences) = load_profile(&store)?;
+        let (app, preferences) = load_profile(&store)?;
         let (sender, completions) = mpsc::channel();
         let worker = PersistenceWorker::start(store.clone(), move |result| {
             if sender.send(result).is_ok() {
@@ -116,7 +114,6 @@ impl Session {
         Ok(Self {
             app,
             store,
-            recovery,
             preferences,
             worker,
             completions,
@@ -170,7 +167,7 @@ impl Session {
 
     pub fn flush(&mut self) -> Result<(), SessionError> {
         self.poll();
-        if self.recovery.is_some() {
+        if self.app.is_in_storage_recovery() {
             return Ok(());
         }
         let result = self.worker.flush().and_then(|revision| {
@@ -202,7 +199,7 @@ impl Session {
     /// Applies one session command.
     pub fn apply(&mut self, command: Command) -> Result<(), SessionError> {
         self.poll();
-        if self.recovery.is_some() && !allowed_during_recovery(&command) {
+        if self.app.is_in_storage_recovery() && !allowed_during_recovery(&command) {
             return Err(SessionError::new(
                 "storage_recovery",
                 "Resolve Storage Recovery before editing",
@@ -362,7 +359,7 @@ impl Session {
                 let destination = ImportDestination {
                     notes: self.app.workspace.notes(),
                     recently_deleted: self.app.workspace.recently_deleted_notes(),
-                    storage_recovery: self.recovery.is_some(),
+                    storage_recovery: self.app.is_in_storage_recovery(),
                 };
                 match stage_import(&json, destination) {
                     Ok(staged) => {
@@ -378,10 +375,10 @@ impl Session {
                 self.record_successful_notes_export(exported.health)?;
             }
             Command::RestorePrevious => {
-                resolve_recovery(&mut self.app, &self.store, &mut self.recovery, false)?;
+                resolve_recovery(&mut self.app, &self.store, false)?;
             }
             Command::StartEmpty => {
-                resolve_recovery(&mut self.app, &self.store, &mut self.recovery, true)?;
+                resolve_recovery(&mut self.app, &self.store, true)?;
             }
             Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();
@@ -427,16 +424,13 @@ impl Session {
                 "Choose a backup first",
             ));
         }
-        if let Some(recovery) = &self.recovery {
+        if let Some(recovery) = self.app.storage_recovery() {
             self.store.preserve_corrupt(recovery, Utc::now())?;
         }
         match self.app.commit_staged_import().map_err(exchange_error)? {
-            Some(AppliedImport::Merged) => {
-                self.recovery = None;
-            }
+            Some(AppliedImport::Merged) => {}
             Some(AppliedImport::Replaced) => {
                 self.metadata_pending = true;
-                self.recovery = None;
             }
             None => {
                 return Err(SessionError::new(
@@ -575,7 +569,7 @@ impl Session {
             backup_health: health.label,
             backup_detail: health.detail,
             notification,
-            recovery: self.recovery.as_ref().map(|recovery| FrameRecovery {
+            recovery: self.app.storage_recovery().map(|recovery| FrameRecovery {
                 reason: recovery.reason.clone(),
                 can_restore_previous: recovery.previous_snapshot.is_some(),
             }),
@@ -618,27 +612,24 @@ fn allowed_during_recovery(command: &Command) -> bool {
     )
 }
 
-fn load_profile(
-    store: &NativeStore,
-) -> Result<(AppModel, Option<NativeRecovery>, Preferences), StorageError> {
+fn load_profile(store: &NativeStore) -> Result<(AppModel, Preferences), StorageError> {
     let (collection, recovery) = match store.load_collection()? {
         LoadOutcome::Ready(collection) => (collection, None),
         LoadOutcome::Recovery(recovery) => (CollectionEnvelope::empty(), Some(recovery)),
     };
     let preferences = store.load_preferences();
     let mut app = AppModel::new(collection, preferences.theme, store.load_backup_health());
-    app.set_storage_recovery(recovery.is_some());
-    Ok((app, recovery, preferences))
+    app.set_storage_recovery(recovery);
+    Ok((app, preferences))
 }
 
 fn resolve_recovery(
     app: &mut AppModel,
     store: &NativeStore,
-    recovery: &mut Option<NativeRecovery>,
     empty: bool,
 ) -> Result<(), StorageError> {
-    let state = recovery
-        .as_ref()
+    let state = app
+        .storage_recovery()
         .ok_or_else(|| StorageError::InvalidCollection("No recovery is pending".into()))?;
     let collection = if empty {
         store.start_empty(state, Utc::now())?.0
@@ -646,8 +637,7 @@ fn resolve_recovery(
         store.restore_previous(state)?
     };
     app.replace_loaded_collection(collection);
-    app.set_storage_recovery(false);
-    *recovery = None;
+    app.set_storage_recovery(None);
     Ok(())
 }
 

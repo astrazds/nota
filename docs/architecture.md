@@ -61,7 +61,7 @@ edit that changes no state:
 - `Session::frame() -> Frame` returns everything the shell paints.
 
 `Shell` in `crates/nota-gui/src/shell.rs` is the root view. `Shell::dispatch`
-is the only path into the `Session`. After each command, `Shell::painted`
+is the only path that changes the `Session`. After each command, `Shell::painted`
 reads a new `Frame` and reconciles the widgets with it. The shell does not
 choose list copy, health copy, confirmation copy, or stacking. Those arrive in
 the `Frame`.

@@ -233,6 +233,85 @@ fn recovery_gates_mutations_and_preserves_corrupt_bytes_when_restoring_previous(
 }
 
 #[test]
+fn asking_to_delete_selects_the_note_keeps_the_drawer_and_names_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = open(temp.path());
+    let first = new_note(&mut session);
+    command(&mut session, edit(first, 1, "First", "", ""));
+    let second = new_note(&mut session);
+    command(&mut session, edit(second, 2, "Second", "", ""));
+    command(&mut session, Command::ToggleNavigation);
+    assert!(session.frame().drawer_open);
+
+    let asked = command(&mut session, Command::AskDelete { id: first });
+
+    assert_eq!(asked.selected_note.unwrap().id, first);
+    assert!(asked.drawer_open);
+    let prompt = asked.confirm.unwrap();
+    assert_eq!(prompt.title, "Move to Recently Deleted?");
+    assert!(prompt.body.contains("First"), "{}", prompt.body);
+    assert!(session.app.workspace.recently_deleted_notes().is_empty());
+
+    let dismissed = command(&mut session, Command::DismissConfirm);
+    assert!(dismissed.confirm.is_none());
+    assert_eq!(session.app.workspace.notes().len(), 2);
+    assert!(session.apply(Command::AcceptConfirm).is_err());
+
+    command(&mut session, Command::AskDelete { id: first });
+    let accepted = command(&mut session, Command::AcceptConfirm);
+    assert!(accepted.confirm.is_none());
+    assert_eq!(accepted.selected_note.unwrap().id, second);
+    assert_eq!(accepted.recently_deleted.len(), 1);
+}
+
+#[test]
+fn accepting_a_delete_removes_the_note_that_was_asked_about_not_the_later_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = open(temp.path());
+    let first = new_note(&mut session);
+    command(&mut session, edit(first, 1, "First", "", ""));
+    let second = new_note(&mut session);
+    command(&mut session, edit(second, 2, "Second", "", ""));
+
+    command(&mut session, Command::AskDelete { id: first });
+    command(&mut session, Command::SelectNote { id: second });
+    let accepted = command(&mut session, Command::AcceptConfirm);
+
+    assert_eq!(accepted.recently_deleted.len(), 1);
+    assert_eq!(accepted.recently_deleted[0].id, first);
+    assert_eq!(accepted.selected_note.unwrap().id, second);
+}
+
+#[test]
+fn clear_deleted_prompt_is_absent_when_nothing_is_deleted_and_counts_when_asked() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = open(temp.path());
+    assert!(
+        command(&mut session, Command::AskClearDeleted)
+            .confirm
+            .is_none()
+    );
+    let note = new_note(&mut session);
+    command(&mut session, Command::AskDelete { id: note });
+    command(&mut session, Command::AcceptConfirm);
+
+    let asked = command(&mut session, Command::AskClearDeleted);
+    assert!(
+        asked
+            .confirm
+            .unwrap()
+            .body
+            .contains("1 recently deleted Note")
+    );
+    command(&mut session, Command::DismissConfirm);
+    assert_eq!(session.app.workspace.recently_deleted_notes().len(), 1);
+
+    command(&mut session, Command::AskClearDeleted);
+    command(&mut session, Command::AcceptConfirm);
+    assert!(session.app.workspace.recently_deleted_notes().is_empty());
+}
+
+#[test]
 fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());

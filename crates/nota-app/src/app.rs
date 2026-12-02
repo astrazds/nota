@@ -3,8 +3,7 @@ use nota_core::NoteWorkspace;
 use nota_core::backup::{BackupHealth, BackupHealthRecord, assess_backup_health};
 use nota_core::editor_view::EditorViewMode;
 use nota_core::exchange::{
-    CommitPlan, ConfirmCopy, ExchangeError, ImportDestination, StagedImport, confirm_copy,
-    prepare_commit,
+    CommitPlan, ExchangeError, ImportDestination, StagedImport, prepare_commit,
 };
 use nota_core::identity::Notebook;
 use nota_core::layout::LayoutFrame;
@@ -53,7 +52,6 @@ pub struct AppModel {
     pub save_status: SaveStatus,
     pub notification: Option<GlobalNotification>,
     pub backup_health: Option<BackupHealthRecord>,
-    pending_import: Option<StagedImport>,
     storage_recovery: Option<NativeRecovery>,
     notification_generation: u64,
     editing_tags: bool,
@@ -84,7 +82,6 @@ impl AppModel {
             save_status: SaveStatus::Saved,
             notification: None,
             backup_health,
-            pending_import: None,
             storage_recovery: None,
             notification_generation: 0,
             editing_tags: false,
@@ -174,18 +171,8 @@ impl AppModel {
         self.touch(changed)
     }
 
-    pub fn request_delete(&mut self, id: Uuid) -> bool {
-        self.workspace.request_delete(id);
-        self.touch(false)
-    }
-
-    pub fn cancel_delete(&mut self) -> bool {
-        self.workspace.cancel_delete();
-        self.touch(false)
-    }
-
-    pub fn confirm_delete(&mut self) -> bool {
-        let changed = self.workspace.confirm_delete();
+    pub fn delete_note(&mut self, id: Uuid) -> bool {
+        let changed = self.workspace.delete_note(id);
         self.touch(changed)
     }
 
@@ -199,17 +186,8 @@ impl AppModel {
         self.touch(changed)
     }
 
-    pub fn request_clear_all(&mut self) -> bool {
-        self.workspace.request_clear_all_recently_deleted()
-    }
-
-    pub fn cancel_clear_all(&mut self) -> bool {
-        self.workspace.cancel_clear_all_recently_deleted();
-        self.touch(false)
-    }
-
-    pub fn confirm_clear_all(&mut self) -> bool {
-        let changed = self.workspace.confirm_clear_all_recently_deleted();
+    pub fn clear_recently_deleted(&mut self) -> bool {
+        let changed = self.workspace.clear_recently_deleted();
         self.touch(changed)
     }
 
@@ -282,40 +260,23 @@ impl AppModel {
         self.touch(changed)
     }
 
-    pub fn cancel_import(&mut self) -> bool {
-        self.pending_import = None;
+    pub fn cancel_import(&mut self) {
         self.set_notification("Backup import cancelled", NotificationTone::Progress);
-        self.touch(false)
     }
 
     pub fn revision(&self) -> u64 {
         self.revision
     }
 
-    pub fn pending_import(&self) -> Option<ConfirmCopy> {
-        self.pending_import
-            .as_ref()
-            .map(|staged| confirm_copy(staged, Utc::now()))
-    }
-
-    pub(crate) fn staged_import(&self) -> Option<&StagedImport> {
-        self.pending_import.as_ref()
-    }
-
-    pub fn stage_import(&mut self, staged: StagedImport) {
-        self.pending_import = Some(staged);
+    pub fn announce_backup_ready(&mut self) {
         self.set_notification("Backup ready", NotificationTone::Success);
     }
 
-    pub(crate) fn clear_pending_import(&mut self) {
-        self.pending_import = None;
-    }
-
-    pub fn commit_staged_import(&mut self) -> Result<Option<AppliedImport>, ExchangeError> {
-        let Some(staged) = self.pending_import.clone() else {
-            return Ok(None);
-        };
-        let plan = prepare_commit(&staged, self.import_destination())?;
+    pub fn commit_staged_import(
+        &mut self,
+        staged: &StagedImport,
+    ) -> Result<AppliedImport, ExchangeError> {
+        let plan = prepare_commit(staged, self.import_destination())?;
         let applied = match &plan {
             CommitPlan::MergeNotes { flat_json } => {
                 self.import_backup(flat_json)
@@ -330,9 +291,8 @@ impl AppModel {
                 AppliedImport::Replaced
             }
         };
-        self.pending_import = None;
         self.storage_recovery = None;
-        Ok(Some(applied))
+        Ok(applied)
     }
 
     fn import_destination(&self) -> ImportDestination<'_> {
@@ -460,16 +420,13 @@ mod tests {
         app.commit_search();
         assert_eq!(app.note_list_render_model().projection.rows.len(), 1);
 
-        app.request_delete(id);
-        assert!(app.confirm_delete());
+        assert!(app.delete_note(id));
         assert!(app.workspace.notes().is_empty());
         assert_eq!(app.workspace.recently_deleted_notes().len(), 1);
 
         assert!(app.restore_recently_deleted(id));
-        app.request_delete(id);
-        app.confirm_delete();
-        app.request_clear_all();
-        assert!(app.confirm_clear_all());
+        assert!(app.delete_note(id));
+        assert!(app.clear_recently_deleted());
         assert!(app.workspace.recently_deleted_notes().is_empty());
     }
 
@@ -653,7 +610,7 @@ mod tests {
         assert_eq!(first_run.revision(), revision);
     }
 
-    fn stage_json(app: &mut AppModel, json: &str) {
+    fn stage_json(app: &mut AppModel, json: &str) -> StagedImport {
         let staged = nota_core::exchange::stage_import(
             json,
             nota_core::exchange::ImportDestination {
@@ -663,33 +620,8 @@ mod tests {
             },
         )
         .unwrap();
-        app.stage_import(staged);
-    }
-
-    #[test]
-    fn backup_json_prepares_import_preview_without_mutating_the_collection() {
-        use nota_core::backup::export_flat_collection_backup;
-
-        let existing = nota_core::Note::new("Local".to_string(), "Keep me".to_string());
-        let imported = nota_core::Note::new("From backup".to_string(), "New".to_string());
-        let json = export_flat_collection_backup(std::slice::from_ref(&imported)).unwrap();
-        let mut app = AppModel::new(
-            CollectionEnvelope::new(vec![existing.clone()], Vec::new()),
-            ThemePreference::Light,
-            None,
-        );
-
-        stage_json(&mut app, &json);
-
-        assert_eq!(app.workspace.notes(), std::slice::from_ref(&existing));
-        let pending = app.pending_import().expect("import copy should be pending");
-        assert_eq!(pending.title, "Import these notes?");
-        assert_eq!(pending.action, "Import");
-        assert_eq!(
-            pending.body,
-            "Notes in this file: 1\n\nNotes to add: 1\nNotes to replace: 0"
-        );
-        assert_eq!(app.revision(), 0);
+        app.announce_backup_ready();
+        staged
     }
 
     #[test]
@@ -711,17 +643,12 @@ mod tests {
             None,
         );
 
-        stage_json(&mut app, &json);
+        let staged = stage_json(&mut app, &json);
 
-        let pending = app.pending_import().expect("import copy should be pending");
-        assert_eq!(
-            pending.body,
-            "Notes in this file: 1\n\nNotes to add: 0\nNotes to replace: 1"
-        );
         assert_eq!(app.workspace.notes()[0].title, "Original");
         assert_eq!(
-            app.commit_staged_import().unwrap(),
-            Some(AppliedImport::Merged)
+            app.commit_staged_import(&staged).unwrap(),
+            AppliedImport::Merged
         );
         assert_eq!(app.workspace.notes()[0].title, "Replaced");
     }
@@ -766,11 +693,10 @@ mod tests {
         let mut app = AppModel::new(CollectionEnvelope::empty(), ThemePreference::Light, None);
         app.set_storage_recovery(Some(recovery()));
 
-        stage_json(&mut app, &json);
-        assert!(app.pending_import().is_some());
+        let staged = stage_json(&mut app, &json);
         assert_eq!(
-            app.commit_staged_import().unwrap(),
-            Some(AppliedImport::Merged)
+            app.commit_staged_import(&staged).unwrap(),
+            AppliedImport::Merged
         );
         assert!(!app.is_in_storage_recovery());
         assert_eq!(app.workspace.notes(), std::slice::from_ref(&imported));
@@ -898,14 +824,13 @@ mod tests {
             None,
         );
 
-        stage_json(&mut app, &json);
+        let staged = stage_json(&mut app, &json);
         assert_eq!(
-            app.commit_staged_import().unwrap(),
-            Some(AppliedImport::Merged)
+            app.commit_staged_import(&staged).unwrap(),
+            AppliedImport::Merged
         );
 
         assert_eq!(app.workspace.notes().len(), 2);
-        assert!(app.pending_import().is_none());
         assert_eq!(app.workspace.selected_id(), Some(imported.id));
         assert_eq!(app.save_status, SaveStatus::Saving);
     }
@@ -927,7 +852,10 @@ mod tests {
         app.cancel_import();
 
         assert_eq!(app.workspace.notes(), std::slice::from_ref(&existing));
-        assert!(app.pending_import().is_none());
+        assert_eq!(
+            app.notification.as_ref().map(|n| n.message.as_str()),
+            Some("Backup import cancelled")
+        );
         assert_eq!(app.revision(), 0);
     }
 }

@@ -4,7 +4,9 @@ use std::sync::mpsc::{self, Receiver};
 
 use chrono::Utc;
 use nota_core::backup::{BackupHealthRecord, backup_file_name};
-use nota_core::exchange::{ExchangeError, ImportDestination, export_notebook, stage_import};
+use nota_core::exchange::{
+    ExchangeError, ImportDestination, StagedImport, confirm_copy, export_notebook, stage_import,
+};
 use nota_core::markdown_editing::{
     ByteSelection, FormattingResult, MarkdownCommand, apply_markdown_command,
 };
@@ -12,6 +14,7 @@ use nota_core::tag_rules::collect_note_tags;
 use nota_core::transition::ThemePreference;
 use uuid::Uuid;
 
+use nota_core::Note;
 use nota_core::note_workspace::FocusIntent;
 use nota_core::product::{
     Prompt, clear_deleted_prompt, delete_prompt, permanent_delete_prompt, tag_cleanup_prompt,
@@ -67,7 +70,7 @@ pub struct Session {
     completions: Receiver<Result<u64, StorageError>>,
     edit_sequence: u64,
     metadata_pending: bool,
-    confirm: Option<ConfirmKind>,
+    confirm: Option<Pending>,
     _profile_lock: File,
 }
 
@@ -303,34 +306,30 @@ impl Session {
                 self.app.toggle_pin(id);
             }
             Command::AskDelete { id } => {
-                self.require_note(id, false)?;
-                self.clear_prompt();
-                self.app.request_delete(id);
-                self.confirm = Some(ConfirmKind::Delete(id));
+                let title = self.require_note(id, false)?.display_title().to_string();
+                self.app.workspace.select_note(id);
+                self.confirm = Some(Pending::Delete { id, title });
             }
             Command::AskPermanentDelete { id } => {
                 self.require_note(id, true)?;
-                self.clear_prompt();
-                self.confirm = Some(ConfirmKind::Permanent(id));
+                self.confirm = Some(Pending::PermanentDelete { id });
             }
             Command::AskClearDeleted => {
-                self.clear_prompt();
-                if self.app.request_clear_all() {
-                    self.confirm = Some(ConfirmKind::Clear);
-                }
+                let count = self.app.workspace.recently_deleted_notes().len();
+                self.confirm = (count > 0).then_some(Pending::ClearDeleted { count });
             }
             Command::AcceptConfirm => match self.confirm.take() {
-                Some(ConfirmKind::Delete(id)) => {
+                Some(Pending::Delete { id, .. }) => {
                     self.require_note(id, false)?;
-                    self.app.confirm_delete();
+                    self.app.delete_note(id);
                 }
-                Some(ConfirmKind::Permanent(id)) => {
+                Some(Pending::PermanentDelete { id }) => {
                     self.app.permanently_delete(id);
                 }
-                Some(ConfirmKind::Clear) => {
-                    self.app.confirm_clear_all();
+                Some(Pending::ClearDeleted { .. }) => {
+                    self.app.clear_recently_deleted();
                 }
-                Some(ConfirmKind::Import) => self.commit_import()?,
+                Some(Pending::Import(staged)) => self.commit_import(&staged)?,
                 None => {
                     return Err(SessionError::new(
                         "no_pending_import",
@@ -338,24 +337,17 @@ impl Session {
                     ));
                 }
             },
-            Command::DismissConfirm => match self.confirm.take() {
-                Some(ConfirmKind::Delete(_)) => {
-                    self.app.cancel_delete();
-                }
-                Some(ConfirmKind::Clear) => {
-                    self.app.cancel_clear_all();
-                }
-                Some(ConfirmKind::Import) => {
+            Command::DismissConfirm => {
+                if let Some(Pending::Import(_)) = self.confirm.take() {
                     self.app.cancel_import();
                 }
-                Some(ConfirmKind::Permanent(_)) | None => {}
-            },
+            }
             Command::RestoreNote { id } => {
                 self.require_note(id, true)?;
                 self.app.restore_recently_deleted(id);
             }
             Command::ImportNotebook { json } => {
-                self.clear_prompt();
+                self.confirm = None;
                 let destination = ImportDestination {
                     notes: self.app.workspace.notes(),
                     recently_deleted: self.app.workspace.recently_deleted_notes(),
@@ -363,8 +355,8 @@ impl Session {
                 };
                 match stage_import(&json, destination) {
                     Ok(staged) => {
-                        self.app.stage_import(staged);
-                        self.confirm = Some(ConfirmKind::Import);
+                        self.app.announce_backup_ready();
+                        self.confirm = Some(Pending::Import(staged));
                     }
                     Err(error) => return Err(exchange_error(error)),
                 }
@@ -410,33 +402,18 @@ impl Session {
         Ok(())
     }
 
-    fn clear_prompt(&mut self) {
-        self.confirm = None;
-        self.app.cancel_delete();
-        self.app.cancel_clear_all();
-        self.app.clear_pending_import();
-    }
-
-    fn commit_import(&mut self) -> Result<(), SessionError> {
-        if self.app.staged_import().is_none() {
-            return Err(SessionError::new(
-                "no_pending_import",
-                "Choose a backup first",
-            ));
-        }
+    fn commit_import(&mut self, staged: &StagedImport) -> Result<(), SessionError> {
         if let Some(recovery) = self.app.storage_recovery() {
             self.store.preserve_corrupt(recovery, Utc::now())?;
         }
-        match self.app.commit_staged_import().map_err(exchange_error)? {
-            Some(AppliedImport::Merged) => {}
-            Some(AppliedImport::Replaced) => {
+        match self
+            .app
+            .commit_staged_import(staged)
+            .map_err(exchange_error)?
+        {
+            AppliedImport::Merged => {}
+            AppliedImport::Replaced => {
                 self.metadata_pending = true;
-            }
-            None => {
-                return Err(SessionError::new(
-                    "no_pending_import",
-                    "Choose a backup first",
-                ));
             }
         }
         Ok(())
@@ -461,20 +438,15 @@ impl Session {
         Ok(())
     }
 
-    fn require_note(&self, id: Uuid, deleted: bool) -> Result<(), SessionError> {
+    fn require_note(&self, id: Uuid, deleted: bool) -> Result<&Note, SessionError> {
         let notes = if deleted {
             self.app.workspace.recently_deleted_notes()
         } else {
             self.app.workspace.notes()
         };
-        if notes.iter().any(|note| note.id == id) {
-            Ok(())
-        } else {
-            Err(SessionError::new(
-                "note_not_found",
-                "The requested note no longer exists",
-            ))
-        }
+        notes.iter().find(|note| note.id == id).ok_or_else(|| {
+            SessionError::new("note_not_found", "The requested note no longer exists")
+        })
     }
 
     pub fn frame(&self) -> Frame {
@@ -511,31 +483,19 @@ impl Session {
                 tone: notification.tone,
             });
         let health = self.app.backup_health_status(Utc::now()).sentences();
-        let confirm = match self.confirm {
-            Some(ConfirmKind::Delete(_)) => {
-                let title = self
-                    .app
-                    .workspace
-                    .delete_confirmation_title()
-                    .unwrap_or("New Note");
-                Some(delete_prompt(title))
+        let confirm = self.confirm.as_ref().map(|pending| match pending {
+            Pending::Delete { title, .. } => delete_prompt(title),
+            Pending::PermanentDelete { .. } => permanent_delete_prompt(),
+            Pending::ClearDeleted { count } => clear_deleted_prompt(*count),
+            Pending::Import(staged) => {
+                let copy = confirm_copy(staged, Utc::now());
+                Prompt {
+                    title: copy.title,
+                    body: copy.body,
+                    action: copy.action,
+                }
             }
-            Some(ConfirmKind::Permanent(_)) => Some(permanent_delete_prompt()),
-            Some(ConfirmKind::Clear) => {
-                let count = self
-                    .app
-                    .workspace
-                    .clear_all_recently_deleted_confirmation_count()
-                    .unwrap_or(0);
-                Some(clear_deleted_prompt(count))
-            }
-            Some(ConfirmKind::Import) => self.app.pending_import().map(|pending| Prompt {
-                title: pending.title,
-                body: pending.body,
-                action: pending.action,
-            }),
-            None => None,
-        };
+        });
         let plan = self.app.workspace.tag_cleanup_plan();
         let tag_cleanup = if plan.is_empty() {
             None
@@ -591,11 +551,12 @@ impl Session {
     }
 }
 
-enum ConfirmKind {
-    Delete(Uuid),
-    Permanent(Uuid),
-    Clear,
-    Import,
+/// The one open confirmation and the data it was asked with.
+enum Pending {
+    Delete { id: Uuid, title: String },
+    PermanentDelete { id: Uuid },
+    ClearDeleted { count: usize },
+    Import(StagedImport),
 }
 
 fn allowed_during_recovery(command: &Command) -> bool {

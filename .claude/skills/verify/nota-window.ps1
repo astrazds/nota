@@ -8,7 +8,6 @@ param(
     [string]$Action,
     [string]$Exe = 'target\debug\nota.exe',
     [string]$DataDir,
-    [string[]]$AppArgs = @(),
     [int]$ProcessId,
     [string]$Out,
     [int]$X,
@@ -65,8 +64,15 @@ public static class NotaWindow {
 '@
 $null = [NotaWindow]::SetProcessDPIAware()
 
-function Get-NotaWindow {
+function Get-NotaProcess {
     $process = Get-Process -Id $ProcessId
+    # A stale or mistyped ID must not reach another application.
+    if ($process.ProcessName -ne 'nota') { throw "Process $ProcessId is '$($process.ProcessName)', not nota." }
+    $process
+}
+
+function Get-NotaWindow {
+    $process = Get-NotaProcess
     if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw "Process $ProcessId has no window." }
     $process
 }
@@ -77,7 +83,8 @@ switch ($Action) {
             $DataDir = Join-Path ([IO.Path]::GetTempPath()) ('nota-verify-' + [guid]::NewGuid())
             New-Item -ItemType Directory $DataDir | Out-Null
         }
-        $process = Start-Process (Resolve-Path $Exe) -ArgumentList (@('--data-dir', $DataDir) + $AppArgs) -PassThru
+        # Windows PowerShell joins the arguments with spaces and does not quote them.
+        $process = Start-Process (Resolve-Path $Exe) -ArgumentList '--data-dir', "`"$DataDir`"" -PassThru
         for ($i = 0; $i -lt 40 -and -not $process.HasExited; $i++) {
             Start-Sleep -Milliseconds 250
             $process.Refresh()
@@ -96,11 +103,10 @@ switch ($Action) {
         "typed $($Text.Length) characters"
     }
     'close' {
-        $process = Get-Process -Id $ProcessId
+        $process = Get-NotaProcess
         # Windows reports an exit code only through a handle opened before the exit.
         $null = $process.Handle
         $null = $process.CloseMainWindow()
-        $exited = $process.WaitForExit(8000)
-        "exited=$exited code=$($process.ExitCode)"
+        if ($process.WaitForExit(8000)) { "exited=True code=$($process.ExitCode)" } else { 'exited=False' }
     }
 }

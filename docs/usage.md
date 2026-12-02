@@ -19,8 +19,9 @@ that holds the caret. **Bullet list** and **Task list** start every selected
 line. Each marker goes after the line's indentation. **Heading** sets any
 heading level to level 2 and leaves a list item unchanged. **Bullet list**
 turns a task into a bullet, and **Task list** turns a bullet into a task. A
-line that already has that kind of item stays unchanged. One formatting
-action is one undo step.
+line that already has that kind of item stays unchanged. **Bullet list** and
+**Task list** leave a heading unchanged. No line format changes a thematic
+break, such as `---` or `* * *`. One formatting action is one undo step.
 
 Use **Write**, **Preview**, and **Split** in the footer.
 

@@ -84,7 +84,9 @@ switch ($Action) {
             New-Item -ItemType Directory $DataDir | Out-Null
         }
         # Windows PowerShell joins the arguments with spaces and does not quote them.
-        $process = Start-Process (Resolve-Path $Exe) -ArgumentList '--data-dir', "`"$DataDir`"" -PassThru
+        # A backslash before the closing quote would escape it, so double a trailing run.
+        $quoted = '"' + ($DataDir -replace '\\+$', '$0$0') + '"'
+        $process = Start-Process (Resolve-Path $Exe) -ArgumentList '--data-dir', $quoted -PassThru
         for ($i = 0; $i -lt 40 -and -not $process.HasExited; $i++) {
             Start-Sleep -Milliseconds 250
             $process.Refresh()
@@ -103,9 +105,11 @@ switch ($Action) {
         "typed $($Text.Length) characters"
     }
     'close' {
+        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { 'exited=True code=unknown'; return }
         $process = Get-NotaProcess
         # Windows reports an exit code only through a handle opened before the exit.
-        $null = $process.Handle
+        # Call the getter as a method: PowerShell swallows an exception from a property read.
+        try { $null = $process.get_Handle() } catch [InvalidOperationException] { 'exited=True code=unknown'; return }
         $null = $process.CloseMainWindow()
         if ($process.WaitForExit(8000)) { "exited=True code=$($process.ExitCode)" } else { 'exited=False' }
     }

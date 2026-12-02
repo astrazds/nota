@@ -33,7 +33,8 @@ The workspace forbids unsafe Rust.
 | Markdown formatting and the Preview source | `crates/nota-core/src/markdown_editing.rs` and `markdown_preview.rs` | Core Markdown tests |
 | Notebook construction | `crates/nota-core/src/identity.rs` | Core identity tests |
 | Width layout | `crates/nota-core/src/layout.rs` | Core layout tests |
-| Confirmation prompts | `crates/nota-core/src/product.rs` | Session tests |
+| Confirmation copy | `crates/nota-core/src/product.rs` | Session tests |
+| The one open confirmation (`Pending`) and what it carries | `crates/nota-app/src/session.rs` | Session tests |
 | Application state transitions | `crates/nota-app/src/app.rs` | Application tests |
 | Command inventory | `crates/nota-app/src/command.rs` | Session tests |
 | Painted frame | `crates/nota-app/src/frame.rs` | Session tests |

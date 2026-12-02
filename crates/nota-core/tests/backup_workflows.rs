@@ -142,8 +142,7 @@ fn merge_import_recovers_a_same_identity_note_from_recently_deleted() {
     let mut workspace = NoteWorkspace::try_open(
         nota_core::identity::Notebook::try_new(vec![note.clone()], Vec::new()).unwrap(),
     );
-    assert!(workspace.request_delete(note_id));
-    assert!(workspace.confirm_delete());
+    assert!(workspace.delete_note(note_id));
 
     let pending = workspace
         .prepare_backup_import(backup_json.clone())

@@ -14,8 +14,6 @@ pub struct NoteWorkspace {
     notebook: Notebook,
     selected_id: Option<Uuid>,
     focus_intent: FocusIntent,
-    delete_confirmation: Option<DeleteConfirmation>,
-    clear_all_recently_deleted_confirmation_count: Option<usize>,
 }
 
 impl Default for NoteWorkspace {
@@ -31,12 +29,6 @@ pub enum FocusIntent {
     NoteTitle,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DeleteConfirmation {
-    id: Uuid,
-    title: String,
-}
-
 impl NoteWorkspace {
     pub fn try_open(notebook: Notebook) -> Self {
         let selected_id = notebook.active().first().map(|note| note.id);
@@ -44,8 +36,6 @@ impl NoteWorkspace {
             notebook,
             selected_id,
             focus_intent: FocusIntent::None,
-            delete_confirmation: None,
-            clear_all_recently_deleted_confirmation_count: None,
         }
     }
 
@@ -135,47 +125,15 @@ impl NoteWorkspace {
         Ok(imported)
     }
 
-    pub fn request_delete(&mut self, id: Uuid) -> bool {
-        let Some(note) = self.notebook.active().iter().find(|note| note.id == id) else {
+    pub fn delete_note(&mut self, id: Uuid) -> bool {
+        let Some((deleted_note, next_selected_id)) =
+            NoteCollection::remove_note(self.notebook.active_mut(), id)
+        else {
             return false;
         };
-
-        self.selected_id = Some(id);
-        self.delete_confirmation = Some(DeleteConfirmation {
-            id,
-            title: note.display_title().to_string(),
-        });
+        self.selected_id = next_selected_id;
+        self.notebook.deleted_mut().insert(0, deleted_note);
         true
-    }
-
-    pub fn cancel_delete(&mut self) {
-        self.delete_confirmation = None;
-    }
-
-    pub fn is_delete_confirmation_open(&self) -> bool {
-        self.delete_confirmation.is_some()
-    }
-
-    pub fn delete_confirmation_title(&self) -> Option<&str> {
-        self.delete_confirmation
-            .as_ref()
-            .map(|confirmation| confirmation.title.as_str())
-    }
-
-    pub fn confirm_delete(&mut self) -> bool {
-        let Some(confirmation) = self.delete_confirmation.take() else {
-            return false;
-        };
-
-        if let Some((deleted_note, next_selected_id)) =
-            NoteCollection::remove_note(self.notebook.active_mut(), confirmation.id)
-        {
-            self.selected_id = next_selected_id;
-            self.notebook.deleted_mut().insert(0, deleted_note);
-            true
-        } else {
-            false
-        }
     }
 
     pub fn restore_recently_deleted(&mut self, id: Uuid) -> bool {
@@ -208,33 +166,10 @@ impl NoteWorkspace {
         true
     }
 
-    pub fn request_clear_all_recently_deleted(&mut self) -> bool {
+    pub fn clear_recently_deleted(&mut self) -> bool {
         if self.notebook.deleted().is_empty() {
             return false;
         }
-
-        self.clear_all_recently_deleted_confirmation_count = Some(self.notebook.deleted().len());
-        true
-    }
-
-    pub fn cancel_clear_all_recently_deleted(&mut self) {
-        self.clear_all_recently_deleted_confirmation_count = None;
-    }
-
-    pub fn clear_all_recently_deleted_confirmation_count(&self) -> Option<usize> {
-        self.clear_all_recently_deleted_confirmation_count
-    }
-
-    pub fn confirm_clear_all_recently_deleted(&mut self) -> bool {
-        if self
-            .clear_all_recently_deleted_confirmation_count
-            .take()
-            .is_none()
-            || self.notebook.deleted().is_empty()
-        {
-            return false;
-        }
-
         self.notebook.deleted_mut().clear();
         true
     }
@@ -403,8 +338,7 @@ mod tests {
         let survivor_id = survivor.id;
         let mut workspace = open(vec![deleted_note.clone(), survivor]);
 
-        workspace.request_delete(deleted_id);
-        assert!(workspace.confirm_delete());
+        assert!(workspace.delete_note(deleted_id));
 
         assert_eq!(workspace.notes().len(), 1);
         assert_eq!(workspace.notes()[0].id, survivor_id);
@@ -436,7 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn clear_all_recently_deleted_requires_confirmation_and_preserves_active_notes() {
+    fn clearing_recently_deleted_preserves_active_notes() {
         let active_note = Note::new("Active".to_string(), String::new());
         let active_id = active_note.id;
         let first_deleted = Note::new("First deleted".to_string(), String::new());
@@ -446,34 +380,12 @@ mod tests {
             vec![first_deleted, second_deleted],
         );
 
-        assert_eq!(
-            workspace.clear_all_recently_deleted_confirmation_count(),
-            None
-        );
-        assert!(workspace.request_clear_all_recently_deleted());
-        assert_eq!(
-            workspace.clear_all_recently_deleted_confirmation_count(),
-            Some(2)
-        );
-
-        workspace.cancel_clear_all_recently_deleted();
-        assert_eq!(workspace.recently_deleted_notes().len(), 2);
-        assert_eq!(
-            workspace.clear_all_recently_deleted_confirmation_count(),
-            None
-        );
-
-        assert!(workspace.request_clear_all_recently_deleted());
-        assert!(workspace.confirm_clear_all_recently_deleted());
+        assert!(workspace.clear_recently_deleted());
 
         assert!(workspace.recently_deleted_notes().is_empty());
         assert_eq!(workspace.notes(), &[active_note]);
         assert_eq!(workspace.selected_id(), Some(active_id));
-        assert_eq!(
-            workspace.clear_all_recently_deleted_confirmation_count(),
-            None
-        );
-        assert!(!workspace.confirm_clear_all_recently_deleted());
+        assert!(!workspace.clear_recently_deleted());
     }
 
     #[test]
@@ -489,61 +401,33 @@ mod tests {
     }
 
     #[test]
-    fn delete_confirmation_selects_deletes_and_clears_confirmation() {
+    fn deleting_the_selected_note_selects_the_next_one() {
         let first = Note::new("First".to_string(), String::new());
         let second = Note::new("Second".to_string(), String::new());
         let first_id = first.id;
         let second_id = second.id;
         let mut workspace = open(vec![first, second]);
-
-        assert!(workspace.request_delete(first_id));
         assert_eq!(workspace.selected_id(), Some(first_id));
-        assert!(workspace.is_delete_confirmation_open());
 
-        assert!(workspace.confirm_delete());
+        assert!(workspace.delete_note(first_id));
+
         assert_eq!(workspace.selected_id(), Some(second_id));
-        assert!(!workspace.is_delete_confirmation_open());
         assert_eq!(workspace.notes().len(), 1);
         assert_eq!(workspace.notes()[0].id, second_id);
+        assert_eq!(workspace.recently_deleted_notes()[0].id, first_id);
+        assert!(!workspace.delete_note(first_id));
     }
 
     #[test]
-    fn delete_confirmation_identifies_the_selected_note() {
-        let note = Note::new("Delete me".to_string(), String::new());
-        let note_id = note.id;
-        let mut workspace = open(vec![note]);
-        assert!(workspace.request_delete(note_id));
-
-        assert_eq!(workspace.delete_confirmation_title(), Some("Delete me"));
-    }
-
-    #[test]
-    fn cancelled_delete_leaves_notes_unchanged() {
-        let note = Note::new("First".to_string(), String::new());
-        let note_id = note.id;
-        let mut workspace = open(vec![note]);
-
-        assert!(workspace.request_delete(note_id));
-        workspace.cancel_delete();
-
-        assert!(!workspace.is_delete_confirmation_open());
-        assert_eq!(workspace.notes().len(), 1);
-        assert_eq!(workspace.notes()[0].id, note_id);
-        assert!(!workspace.confirm_delete());
-        assert_eq!(workspace.notes().len(), 1);
-    }
-
-    #[test]
-    fn confirmed_delete_uses_the_confirmation_target_not_later_selection() {
+    fn deleting_another_note_moves_selection_as_remove_note_chooses() {
         let first = Note::new("First".to_string(), String::new());
         let second = Note::new("Second".to_string(), String::new());
         let first_id = first.id;
         let second_id = second.id;
         let mut workspace = open(vec![first, second]);
 
-        assert!(workspace.request_delete(first_id));
         assert!(workspace.select_note(second_id));
-        assert!(workspace.confirm_delete());
+        assert!(workspace.delete_note(first_id));
 
         assert_eq!(workspace.notes().len(), 1);
         assert_eq!(workspace.notes()[0].id, second_id);

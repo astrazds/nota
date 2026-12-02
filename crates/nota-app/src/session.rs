@@ -4,7 +4,6 @@ use std::sync::mpsc::{self, Receiver};
 
 use chrono::Utc;
 use nota_core::backup::{BackupHealthRecord, backup_file_name};
-use nota_core::editor_view::EditorViewMode;
 use nota_core::exchange::{ExchangeError, ImportDestination, export_notebook, stage_import};
 use nota_core::markdown_editing::{ByteSelection, apply_markdown_command};
 use nota_core::tag_rules::collect_note_tags;
@@ -16,7 +15,7 @@ use nota_core::product::{
     Prompt, clear_deleted_prompt, delete_prompt, permanent_delete_prompt, tag_cleanup_prompt,
 };
 
-use crate::app::{AppModel, AppliedImport, NotificationTone, SaveStatus};
+use crate::app::{AppModel, AppliedImport};
 use crate::command::{Command, Effect};
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
@@ -512,12 +511,7 @@ impl Session {
             .as_ref()
             .map(|notification| FrameNotification {
                 message: notification.message.clone(),
-                tone: match notification.tone {
-                    NotificationTone::Progress => "progress",
-                    NotificationTone::Success => "success",
-                    NotificationTone::Error => "error",
-                }
-                .to_string(),
+                tone: notification.tone,
             });
         let health = self.app.backup_health_status(Utc::now()).sentences();
         let confirm = match self.confirm {
@@ -564,7 +558,6 @@ impl Session {
             Some(tag_cleanup_prompt(detail))
         };
         Frame {
-            revision: self.app.revision(),
             edit_sequence: self.edit_sequence,
             selected_note: self.app.workspace.selected_note(),
             rows,
@@ -573,19 +566,9 @@ impl Session {
             active_tag: self.app.note_list.active_tag().map(str::to_string),
             tags: collect_note_tags(self.app.workspace.notes()),
             pinned_only: self.app.note_list.pinned_only(),
-            view_mode: match self.app.view_mode {
-                EditorViewMode::Write => "write",
-                EditorViewMode::Preview => "preview",
-                EditorViewMode::Split => "split",
-            }
-            .to_string(),
+            view_mode: self.app.view_mode,
             theme: self.app.theme,
-            save_status: match self.app.save_status {
-                SaveStatus::Saved => "saved",
-                SaveStatus::Saving => "saving",
-                SaveStatus::Failed => "failed",
-            }
-            .to_string(),
+            save_status: self.app.save_status,
             backup_health: health.label,
             backup_detail: health.detail,
             notification,
@@ -607,7 +590,6 @@ impl Session {
             } else {
                 "No corrupt payload quarantine".to_string()
             },
-            focus_title: self.app.workspace.focus_intent() == FocusIntent::NoteTitle,
         }
     }
 }

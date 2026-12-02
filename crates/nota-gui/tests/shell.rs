@@ -6,6 +6,8 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, Entity, MouseButton, Point, TestAppContext, VisualTestContext,
     Window, px, size,
 };
+use nota_app::EditorViewMode;
+use nota_app::app::SaveStatus;
 use nota_app::session::{Session, SessionOptions};
 use nota_gui::Shell;
 
@@ -63,7 +65,7 @@ fn a_typed_note_is_in_the_collection_file_when_the_window_may_close(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         let may_close = shell.update(cx, |shell, cx| shell.flush_before_close(window, cx));
         assert!(may_close);
-        assert_eq!(shell.read(cx).frame().save_status, "saved");
+        assert_eq!(shell.read(cx).frame().save_status, SaveStatus::Saved);
     })
     .unwrap();
     assert_eq!(
@@ -128,7 +130,7 @@ fn a_failed_flush_keeps_the_window_open_until_a_retry_succeeds(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         std::fs::create_dir(&blocked).unwrap();
         assert!(!shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
-        assert_eq!(shell.read(cx).frame().save_status, "failed");
+        assert_eq!(shell.read(cx).frame().save_status, SaveStatus::Failed);
         std::fs::remove_dir(&blocked).unwrap();
         assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
     })
@@ -155,7 +157,7 @@ fn a_nonempty_profile_opens_in_preview_without_repeating_the_title(cx: &mut Test
     let (window, shell) = open_shell(profile.path(), cx);
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(shell.read(cx).frame().view_mode, "preview");
+        assert_eq!(shell.read(cx).frame().view_mode, EditorViewMode::Preview);
         assert_eq!(window.find("note-title").value(), Some("Release plan"));
         assert!(window.try_find("note-body").is_none());
         let painted = painted_in(window, cx, "note-preview");
@@ -178,7 +180,7 @@ fn quick_capture_opens_write_and_the_footer_switches_view_modes(cx: &mut TestApp
     let (window, shell) = open_shell(profile.path(), cx);
     cx.update_window(window, |_, window, cx| {
         window.click("new-note", cx);
-        assert_eq!(shell.read(cx).frame().view_mode, "write");
+        assert_eq!(shell.read(cx).frame().view_mode, EditorViewMode::Write);
         assert!(window.try_find("note-body").is_some());
         assert!(window.try_find("note-preview").is_none());
 

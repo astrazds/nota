@@ -6,6 +6,7 @@ use gpui_kit::component::text::{MarkdownExtensions, TextView};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use nota_app::app::SaveStatus;
 use nota_app::command::Command;
 use nota_app::preview::external_navigation_target;
 use nota_app::{Axis, EditorViewMode, MarkdownCommand, Note, preview_markdown};
@@ -220,16 +221,15 @@ impl Shell {
     }
 
     pub(super) fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mode_button =
-            |id: &'static str, label: &'static str, mode: EditorViewMode, name: &str| {
-                Button::new(id)
-                    .label(label)
-                    .ghost()
-                    .selected(self.frame.view_mode == name)
-                    .on_click(cx.listener(move |shell, _, window, cx| {
-                        shell.dispatch(Command::SetViewMode { mode }, window, cx);
-                    }))
-            };
+        let mode_button = |id: &'static str, label: &'static str, mode: EditorViewMode| {
+            Button::new(id)
+                .label(label)
+                .ghost()
+                .selected(self.frame.view_mode == mode)
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    shell.dispatch(Command::SetViewMode { mode }, window, cx);
+                }))
+        };
         let words = self
             .frame
             .selected_note
@@ -247,24 +247,13 @@ impl Shell {
             .child(div().flex_1().children(words))
             .when(self.frame.selected_note.is_some(), |footer| {
                 footer
-                    .child(mode_button(
-                        "mode-write",
-                        "Write",
-                        EditorViewMode::Write,
-                        "write",
-                    ))
+                    .child(mode_button("mode-write", "Write", EditorViewMode::Write))
                     .child(mode_button(
                         "mode-preview",
                         "Preview",
                         EditorViewMode::Preview,
-                        "preview",
                     ))
-                    .child(mode_button(
-                        "mode-split",
-                        "Split",
-                        EditorViewMode::Split,
-                        "split",
-                    ))
+                    .child(mode_button("mode-split", "Split", EditorViewMode::Split))
             })
             .child(
                 div()
@@ -277,7 +266,11 @@ impl Shell {
                             .id("shell-error")
                             .children(self.error.clone().map(Label::new)),
                     )
-                    .child(self.frame.save_status.clone()),
+                    .child(match self.frame.save_status {
+                        SaveStatus::Saved => "saved",
+                        SaveStatus::Saving => "saving",
+                        SaveStatus::Failed => "failed",
+                    }),
             )
     }
 }

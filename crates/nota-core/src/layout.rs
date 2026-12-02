@@ -1,16 +1,13 @@
-use serde::Serialize;
-
 use crate::editor_view::EditorViewMode;
 
 /// Horizontal is a side by side editor. Vertical stacks the preview under the writing surface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
     Horizontal,
     Vertical,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Insets {
     pub start: f64,
     pub top: f64,
@@ -19,11 +16,10 @@ pub struct Insets {
 }
 
 /// The only width decision for stacking and the narrow split.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LayoutFrame {
     pub axis: Axis,
     pub drawer_fills_width: bool,
-    pub footer_stacks: bool,
     pub show_writing: bool,
     pub show_preview: bool,
     pub title_px: f64,
@@ -126,7 +122,6 @@ impl LayoutFrame {
                 Axis::Horizontal
             },
             drawer_fills_width: stacked,
-            footer_stacks: stacked,
             show_writing: surfaces.writing,
             show_preview: surfaces.preview,
             title_px,
@@ -149,7 +144,6 @@ mod tests {
         let stacked = LayoutFrame::from_width(560.0, EditorViewMode::Split).unwrap();
         assert_eq!(stacked.axis, Axis::Vertical);
         assert!(stacked.drawer_fills_width);
-        assert!(stacked.footer_stacks);
         assert!(stacked.show_writing);
         assert!(stacked.show_preview);
         assert_eq!(stacked.title_px, 31.0);

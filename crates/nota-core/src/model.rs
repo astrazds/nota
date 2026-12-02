@@ -48,7 +48,11 @@ impl Note {
     }
 
     pub fn preview(&self) -> String {
-        let preview = self.content.lines().next().unwrap_or("No additional text");
+        let preview = self
+            .content
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("No additional text");
         if preview.chars().count() > 50 {
             let truncated: String = preview.chars().take(47).collect();
             format!("{truncated}...")
@@ -58,14 +62,31 @@ impl Note {
     }
 
     pub fn word_count(&self) -> usize {
-        self.content
-            .split_whitespace()
-            .filter(|word| {
-                word.chars()
-                    .any(|ch| !matches!(ch, '#' | '*' | '[' | ']' | '>'))
-            })
-            .count()
+        self.content.lines().map(line_word_count).sum()
     }
+}
+
+fn line_word_count(line: &str) -> usize {
+    let mut words = line
+        .split_whitespace()
+        .filter(|word| {
+            word.chars()
+                .any(|ch| !matches!(ch, '#' | '*' | '-' | '+' | '[' | ']' | '>'))
+        })
+        .peekable();
+    if words
+        .peek()
+        .is_some_and(|word| is_ordered_list_marker(word))
+    {
+        words.next();
+    }
+    words.count()
+}
+
+fn is_ordered_list_marker(word: &str) -> bool {
+    word.strip_suffix(['.', ')']).is_some_and(|number| {
+        (1..=9).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 #[cfg(test)]
@@ -128,7 +149,7 @@ mod tests {
             "".to_string(),
             "# Title\n\n- List item\n- List item 2".to_string(),
         );
-        assert_eq!(md_note.word_count(), 8);
+        assert_eq!(md_note.word_count(), 6);
 
         let unicode_note = Note::new("".to_string(), "日本語".to_string());
         assert_eq!(unicode_note.word_count(), 1);
@@ -139,7 +160,19 @@ mod tests {
         let note = Note::new(String::new(), "## 日本語 ** text **\n> [ ] reminder".into());
         assert_eq!(note.word_count(), 3);
         let sample = Note::new("A slower Sunday".into(), "Leave a little room for the things that make the week feel lighter. No schedule, just a few things worth making time for.\n\n## A few good things\n\n- Walk by the water before the city wakes up\n- Find something new at the bookshop\n- Cook a meal that takes its time\n\n## Before Monday\n\n- [x] Put the phone away for the morning\n- [ ] Write a page, without editing it\n- [ ] Call someone I miss\n\n> A quiet day is still a full day.".into());
-        assert_eq!(sample.word_count(), 83);
+        assert_eq!(sample.word_count(), 77);
+    }
+
+    #[test]
+    fn word_count_is_the_same_for_any_list_marker() {
+        let count = |content: &str| Note::new(String::new(), content.into()).word_count();
+        assert_eq!(count("one\ntwo"), 2);
+        assert_eq!(count("* one\n* two"), 2);
+        assert_eq!(count("- one\n- two"), 2);
+        assert_eq!(count("+ one\n+ two"), 2);
+        assert_eq!(count("1. one\n2. two"), 2);
+        assert_eq!(count("  9) one\n> 10. two"), 2);
+        assert_eq!(count("Chapter 1. ends"), 3);
     }
 
     #[test]
@@ -280,6 +313,15 @@ mod tests {
         note.content = "あ".repeat(51);
         assert!(note.preview().ends_with("..."));
         assert_eq!(note.preview().chars().count(), 50);
+    }
+
+    #[test]
+    fn preview_skips_leading_blank_lines() {
+        let mut note = Note::new(String::new(), "\n  \t\nBody".into());
+        assert_eq!(note.preview(), "Body");
+
+        note.content = "\n   \n".into();
+        assert_eq!(note.preview(), "No additional text");
     }
 
     #[test]

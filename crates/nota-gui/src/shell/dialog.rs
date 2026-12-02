@@ -4,6 +4,7 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::*;
 use gpui_kit::*;
+use nota_app::app::NotificationTone;
 use nota_app::command::Command;
 use nota_app::frame::FrameRecovery;
 use nota_app::{MARKDOWN_CHEATSHEET_SECTIONS, ThemePreference};
@@ -189,10 +190,10 @@ impl Shell {
     pub(super) fn notification(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let notification = self.frame.notification.as_ref()?;
         let theme = cx.theme();
-        let accent = match notification.tone.as_str() {
-            "error" => theme.danger,
-            "success" => theme.success,
-            _ => theme.border,
+        let accent = match notification.tone {
+            NotificationTone::Error => theme.danger,
+            NotificationTone::Success => theme.success,
+            NotificationTone::Progress => theme.border,
         };
         Some(
             div()

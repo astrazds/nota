@@ -1,12 +1,13 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
 use chrono::Utc;
 use nota_core::backup::{BackupHealthRecord, backup_file_name};
-use nota_core::editor_view::EditorViewMode;
 use nota_core::exchange::{ExchangeError, ImportDestination, export_notebook, stage_import};
-use nota_core::markdown_editing::{ByteSelection, apply_markdown_command};
+use nota_core::markdown_editing::{
+    ByteSelection, FormattingResult, MarkdownCommand, apply_markdown_command,
+};
 use nota_core::tag_rules::collect_note_tags;
 use nota_core::transition::ThemePreference;
 use uuid::Uuid;
@@ -16,13 +17,12 @@ use nota_core::product::{
     Prompt, clear_deleted_prompt, delete_prompt, permanent_delete_prompt, tag_cleanup_prompt,
 };
 
-use crate::app::{AppModel, AppliedImport, NotificationTone, SaveStatus};
-use crate::command::{Command, Effect, FormatEdit};
+use crate::app::{AppModel, AppliedImport};
+use crate::command::Command;
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
 use crate::storage::{
-    CollectionEnvelope, LoadOutcome, NativeRecovery, NativeStore, Preferences, StorageError,
-    write_atomic,
+    CollectionEnvelope, LoadOutcome, NativeStore, Preferences, StorageError, write_atomic,
 };
 
 #[derive(Debug, Default)]
@@ -62,7 +62,6 @@ impl From<StorageError> for SessionError {
 pub struct Session {
     pub app: AppModel,
     store: NativeStore,
-    recovery: Option<NativeRecovery>,
     preferences: Preferences,
     worker: PersistenceWorker,
     completions: Receiver<Result<u64, StorageError>>,
@@ -99,10 +98,13 @@ impl Session {
             .truncate(false)
             .open(store.data_dir().join("profile.lock"))
             .map_err(|e| SessionError::new("storage", e))?;
-        profile_lock
-            .try_lock()
-            .map_err(|e| SessionError::new("profile_in_use", e))?;
-        let (app, recovery, preferences) = load_profile(&store)?;
+        profile_lock.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => {
+                SessionError::new("profile_in_use", "Nota is already open with this notebook.")
+            }
+            TryLockError::Error(error) => SessionError::new("profile_in_use", error),
+        })?;
+        let (app, preferences) = load_profile(&store)?;
         let (sender, completions) = mpsc::channel();
         let worker = PersistenceWorker::start(store.clone(), move |result| {
             if sender.send(result).is_ok() {
@@ -112,7 +114,6 @@ impl Session {
         Ok(Self {
             app,
             store,
-            recovery,
             preferences,
             worker,
             completions,
@@ -166,7 +167,7 @@ impl Session {
 
     pub fn flush(&mut self) -> Result<(), SessionError> {
         self.poll();
-        if self.recovery.is_some() {
+        if self.app.is_in_storage_recovery() {
             return Ok(());
         }
         let result = self.worker.flush().and_then(|revision| {
@@ -196,20 +197,34 @@ impl Session {
     }
 
     /// Applies one session command.
-    pub fn apply(&mut self, command: Command) -> Result<Effect, SessionError> {
+    pub fn apply(&mut self, command: Command) -> Result<(), SessionError> {
         self.poll();
-        if self.recovery.is_some() && !allowed_during_recovery(&command) {
+        if self.app.is_in_storage_recovery() && !allowed_during_recovery(&command) {
             return Err(SessionError::new(
                 "storage_recovery",
                 "Resolve Storage Recovery before editing",
             ));
         }
         let revision = self.app.revision();
-        let effect = self.dispatch(command)?;
+        self.dispatch(command)?;
         if self.app.revision() != revision {
             self.schedule_save()?;
         }
-        Ok(effect)
+        Ok(())
+    }
+
+    /// Formats one selection. `start` and `end` are UTF-8 byte offsets into `content`.
+    pub fn format(
+        &mut self,
+        content: &str,
+        start: usize,
+        end: usize,
+        kind: MarkdownCommand,
+    ) -> Result<FormattingResult, SessionError> {
+        self.poll();
+        let selection = ByteSelection::new(content, start, end)
+            .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
+        Ok(apply_markdown_command(content, selection, kind))
     }
 
     pub fn take_focus_title(&mut self) -> bool {
@@ -224,13 +239,12 @@ impl Session {
             .collect()
     }
 
-    fn dispatch(&mut self, command: Command) -> Result<Effect, SessionError> {
+    fn dispatch(&mut self, command: Command) -> Result<(), SessionError> {
         match command {
             Command::Snapshot => {}
             Command::NewNote => {
                 self.app.quick_capture();
             }
-            Command::Flush => self.flush()?,
             Command::Resize { width_px } => {
                 self.app.resize(width_px);
             }
@@ -345,7 +359,7 @@ impl Session {
                 let destination = ImportDestination {
                     notes: self.app.workspace.notes(),
                     recently_deleted: self.app.workspace.recently_deleted_notes(),
-                    storage_recovery: self.recovery.is_some(),
+                    storage_recovery: self.app.is_in_storage_recovery(),
                 };
                 match stage_import(&json, destination) {
                     Ok(staged) => {
@@ -361,24 +375,10 @@ impl Session {
                 self.record_successful_notes_export(exported.health)?;
             }
             Command::RestorePrevious => {
-                resolve_recovery(&mut self.app, &self.store, &mut self.recovery, false)?;
+                resolve_recovery(&mut self.app, &self.store, false)?;
             }
             Command::StartEmpty => {
-                resolve_recovery(&mut self.app, &self.store, &mut self.recovery, true)?;
-            }
-            Command::Format {
-                content,
-                start,
-                end,
-                kind,
-            } => {
-                let selection = ByteSelection::new(&content, start, end)
-                    .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
-                let formatted = apply_markdown_command(&content, selection, kind);
-                return Ok(Effect::Edit(FormatEdit {
-                    content: formatted.content,
-                    caret_byte: formatted.caret_byte,
-                }));
+                resolve_recovery(&mut self.app, &self.store, true)?;
             }
             Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();
@@ -396,7 +396,7 @@ impl Session {
                 self.app.dismiss_notification(generation);
             }
         }
-        Ok(Effect::Frame(Box::new(self.frame())))
+        Ok(())
     }
 
     fn store_theme(&mut self, theme: ThemePreference) -> Result<(), SessionError> {
@@ -424,16 +424,13 @@ impl Session {
                 "Choose a backup first",
             ));
         }
-        if let Some(recovery) = &self.recovery {
+        if let Some(recovery) = self.app.storage_recovery() {
             self.store.preserve_corrupt(recovery, Utc::now())?;
         }
         match self.app.commit_staged_import().map_err(exchange_error)? {
-            Some(AppliedImport::Merged) => {
-                self.recovery = None;
-            }
+            Some(AppliedImport::Merged) => {}
             Some(AppliedImport::Replaced) => {
                 self.metadata_pending = true;
-                self.recovery = None;
             }
             None => {
                 return Err(SessionError::new(
@@ -511,12 +508,7 @@ impl Session {
             .as_ref()
             .map(|notification| FrameNotification {
                 message: notification.message.clone(),
-                tone: match notification.tone {
-                    NotificationTone::Progress => "progress",
-                    NotificationTone::Success => "success",
-                    NotificationTone::Error => "error",
-                }
-                .to_string(),
+                tone: notification.tone,
             });
         let health = self.app.backup_health_status(Utc::now()).sentences();
         let confirm = match self.confirm {
@@ -563,7 +555,6 @@ impl Session {
             Some(tag_cleanup_prompt(detail))
         };
         Frame {
-            revision: self.app.revision(),
             edit_sequence: self.edit_sequence,
             selected_note: self.app.workspace.selected_note(),
             rows,
@@ -572,23 +563,13 @@ impl Session {
             active_tag: self.app.note_list.active_tag().map(str::to_string),
             tags: collect_note_tags(self.app.workspace.notes()),
             pinned_only: self.app.note_list.pinned_only(),
-            view_mode: match self.app.view_mode {
-                EditorViewMode::Write => "write",
-                EditorViewMode::Preview => "preview",
-                EditorViewMode::Split => "split",
-            }
-            .to_string(),
+            view_mode: self.app.view_mode,
             theme: self.app.theme,
-            save_status: match self.app.save_status {
-                SaveStatus::Saved => "saved",
-                SaveStatus::Saving => "saving",
-                SaveStatus::Failed => "failed",
-            }
-            .to_string(),
+            save_status: self.app.save_status,
             backup_health: health.label,
             backup_detail: health.detail,
             notification,
-            recovery: self.recovery.as_ref().map(|recovery| FrameRecovery {
+            recovery: self.app.storage_recovery().map(|recovery| FrameRecovery {
                 reason: recovery.reason.clone(),
                 can_restore_previous: recovery.previous_snapshot.is_some(),
             }),
@@ -606,7 +587,6 @@ impl Session {
             } else {
                 "No corrupt payload quarantine".to_string()
             },
-            focus_title: self.app.workspace.focus_intent() == FocusIntent::NoteTitle,
         }
     }
 }
@@ -622,39 +602,34 @@ fn allowed_during_recovery(command: &Command) -> bool {
     matches!(
         command,
         Command::Snapshot
-            | Command::Flush
             | Command::RestorePrevious
             | Command::StartEmpty
             | Command::ImportNotebook { .. }
             | Command::AcceptConfirm
             | Command::DismissConfirm
-            | Command::Format { .. }
             | Command::Resize { .. }
             | Command::DismissNotification { .. }
     )
 }
 
-fn load_profile(
-    store: &NativeStore,
-) -> Result<(AppModel, Option<NativeRecovery>, Preferences), StorageError> {
+fn load_profile(store: &NativeStore) -> Result<(AppModel, Preferences), StorageError> {
     let (collection, recovery) = match store.load_collection()? {
         LoadOutcome::Ready(collection) => (collection, None),
         LoadOutcome::Recovery(recovery) => (CollectionEnvelope::empty(), Some(recovery)),
     };
     let preferences = store.load_preferences();
     let mut app = AppModel::new(collection, preferences.theme, store.load_backup_health());
-    app.set_storage_recovery(recovery.is_some());
-    Ok((app, recovery, preferences))
+    app.set_storage_recovery(recovery);
+    Ok((app, preferences))
 }
 
 fn resolve_recovery(
     app: &mut AppModel,
     store: &NativeStore,
-    recovery: &mut Option<NativeRecovery>,
     empty: bool,
 ) -> Result<(), StorageError> {
-    let state = recovery
-        .as_ref()
+    let state = app
+        .storage_recovery()
         .ok_or_else(|| StorageError::InvalidCollection("No recovery is pending".into()))?;
     let collection = if empty {
         store.start_empty(state, Utc::now())?.0
@@ -662,8 +637,7 @@ fn resolve_recovery(
         store.restore_previous(state)?
     };
     app.replace_loaded_collection(collection);
-    app.set_storage_recovery(false);
-    *recovery = None;
+    app.set_storage_recovery(None);
     Ok(())
 }
 

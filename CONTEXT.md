@@ -72,7 +72,7 @@ the snippet as plain text and does not draw the highlight. See the
 | Backup Import Preview | The confirmation shown before import or restore. The session supplies the title, the body, and the action. |
 | Merge Import | Add missing identities and replace matching identities without clearing unrelated Notes. A matching Recently Deleted Note returns to the active collection. |
 | Desktop Transition | The complete notebook file **Save backup** writes. It contains active Notes, Recently Deleted, Theme, and Backup Health. **Restore from backup** replaces the notebook with that file only when both destination collections are empty and Storage Recovery is not open. Otherwise it merges the file's active Notes. |
-| Storage Recovery | The startup state when the saved collection cannot be read or validated. Editing stays blocked until an explicit recovery action succeeds. |
+| Storage Recovery | The startup state when the saved collection was read but does not parse or validate. A read error stops the open instead. Editing stays blocked until an explicit recovery action succeeds. |
 | Previous Snapshot | The last valid active and Recently Deleted collection pair retained before the next save. It is one recovery point, not version history. |
 | Corrupt Payload Quarantine | The unreadable saved bytes preserved before an explicit recovery action replaces the current collection. It is diagnostic evidence, not a Backup. |
 

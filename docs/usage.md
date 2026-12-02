@@ -12,10 +12,12 @@ Select **New note** in the top bar or press `Ctrl+N`. Nota selects the new
 Note, switches to Write, and puts the caret in the Note Title. Edit the title
 and the Markdown body directly.
 
-The formatting buttons sit between the Note Metadata and the body. They wrap
-the selected text or insert Markdown at the caret: **Bold**, **Italic**,
-**Heading**, **Bullet list**, **Link**, **Strikethrough**, **Task list**, and
-**Insert table**. One formatting action is one undo step.
+The formatting buttons sit between the Note Metadata and the body. **Bold**,
+**Italic**, **Link**, **Strikethrough**, and **Insert table** wrap the
+selected text or insert Markdown at the caret. **Heading** starts the line
+that holds the caret. **Bullet list** and **Task list** start every selected
+line. A line that already starts with that Markdown stays unchanged. One
+formatting action is one undo step.
 
 Use **Write**, **Preview**, and **Split** in the footer.
 
@@ -123,7 +125,7 @@ To try a restore without changing your notebook, start Nota on a separate
 empty profile:
 
 ```sh
-nota --data-dir /absolute/path/to/an/empty/folder
+nota --data-dir path/to/an/empty/folder
 ```
 
 ## Restore a browser-era collection
@@ -135,8 +137,9 @@ profile's LocalStorage directly.
 
 ## Recover unreadable saved data
 
-When Nota cannot read its saved collection, it opens Storage Recovery. The
-panel shows the reason and blocks editing until one action succeeds. It has no
+When Nota reads its saved collection but cannot parse or validate it, it opens
+Storage Recovery. If the operating system refuses to read the file, Nota does
+not start and reports the error instead. The panel shows the reason and blocks editing until one action succeeds. It has no
 close button, and Escape does nothing.
 
 - **Restore Previous Snapshot** restores the last valid active and Recently
@@ -160,8 +163,10 @@ Nota stores its data in one directory:
 | Linux | `$XDG_DATA_HOME/net.astrazds.Nota`, or `~/.local/share/net.astrazds.Nota` when `XDG_DATA_HOME` is unset |
 | macOS | `~/Library/Application Support/net.astrazds.Nota` |
 
-`--data-dir` with an absolute path selects a different directory. **About
-Nota** in the **Notes** drawer footer shows the directory in use.
+`--data-dir` with a path selects a different directory. A relative path
+starts from the folder Nota runs in. **About Nota** in the **Notes** drawer
+footer shows the directory in use. When Nota cannot open, for example because
+it is already open with the same notebook, a window says why.
 
 Nota moves a predecessor `net.astrazds.Noter` or `noter` directory to the
 current name only when the current directory is absent. A failed move is

@@ -54,13 +54,14 @@ the profile lock, and `PersistenceWorker`. `Command` in
 `crates/nota-app/src/command.rs` is the only command inventory. It is a plain
 Rust enum.
 
-The shell contract has two calls:
+The shell contract has two calls, plus `Session::format` for a Formatting Tool
+edit that changes no state:
 
-- `Session::apply(Command) -> Result<Effect, SessionError>` changes state.
+- `Session::apply(Command) -> Result<(), SessionError>` changes state.
 - `Session::frame() -> Frame` returns everything the shell paints.
 
 `Shell` in `crates/nota-gui/src/shell.rs` is the root view. `Shell::dispatch`
-is the only path into the `Session`. After each command, `Shell::painted`
+is the only path that changes the `Session`. After each command, `Shell::painted`
 reads a new `Frame` and reconciles the widgets with it. The shell does not
 choose list copy, health copy, confirmation copy, or stacking. Those arrive in
 the `Frame`.
@@ -89,8 +90,9 @@ selected Note changes, so a save response never resets the caret or the undo
 history.
 
 Core Markdown formatting accepts UTF-8 byte ranges, and the editor reports
-its selection in UTF-8 bytes. `Shell::format` sends `Command::Format` and
-replaces only the selection with the result. That makes one formatting action
+its selection in UTF-8 bytes. `Shell::format` calls `Session::format`, which
+returns the replaced byte range, its new text, and the new selection. The
+shell applies that as one replacement. That makes one formatting action
 one undo step.
 
 ### Preview
@@ -171,20 +173,25 @@ and WinUI release is in `crates/nota-gui/tests/fixtures/`.
 `NativeStore` validates the active and Recently Deleted collections together.
 It writes `collection.json` atomically and retains `collection.previous.json`
 as the last valid pair. Preferences and Backup Health have separate files.
-`preferences.json` holds Theme and the window size. Unreadable collection data
-enters `LoadOutcome::Recovery`. It is never silently replaced with starter
+`preferences.json` holds Theme and the window size. Collection bytes that do
+not parse or validate enter `LoadOutcome::Recovery`. A read error is a
+`StorageError::Io`, and `Session::open` fails. Bad data is never silently
+replaced with starter
 Notes.
 
 `Session` holds an exclusive OS file lock on `profile.lock` for its lifetime.
 The lock file can remain after exit. Its presence alone does not mean that a
 session is running. The OS lock controls access. A second launch on the same
-profile fails with `profile_in_use` and exits.
+profile fails with `profile_in_use`. The binary shows any error raised before
+the main window opens in a small window, because the Windows release build
+has no console.
 
 `NativeStore::discover` chooses the profile directory:
 `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS, and
 `XDG_DATA_HOME` or `~/.local/share` elsewhere, each with
 `net.astrazds.Nota` appended. It moves a predecessor directory there when the
-current one is absent. `--data-dir` with an absolute path bypasses discovery.
+current one is absent. `--data-dir` bypasses discovery. The binary makes a
+relative path absolute before it opens the `Session`.
 
 `nota_core::exchange` sniffs a picked file. A flat collection always merges
 through `NoteWorkspace`, including identities currently in Recently Deleted.

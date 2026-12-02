@@ -1,14 +1,12 @@
-use serde::Serialize;
-
 /// Sentences a shell paints. The shell does not own the wording.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductText {
     pub title: String,
     pub body: String,
 }
 
 /// The one confirmation the session is waiting on, plus the same shape for tag cleanup copy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prompt {
     pub title: String,
     pub body: String,

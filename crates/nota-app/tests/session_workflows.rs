@@ -1,10 +1,12 @@
-use nota_app::command::{Command, Effect};
+use nota_app::app::{NotificationTone, SaveStatus};
+use nota_app::command::Command;
+use nota_app::frame::Frame;
 use nota_app::session::{Session, SessionOptions};
 use nota_app::storage::{CollectionEnvelope, NativeStore};
-use nota_app::{EditorViewMode, MarkdownCommand};
+use nota_app::{Axis, EditorViewMode, MarkdownCommand};
 use nota_core::Note;
 use nota_core::backup::export_flat_collection_backup;
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 fn open(path: &std::path::Path) -> Session {
@@ -14,9 +16,9 @@ fn open(path: &std::path::Path) -> Session {
     .unwrap()
 }
 
-fn command(session: &mut Session, command: Command) -> Value {
+fn command(session: &mut Session, command: Command) -> Frame {
     session.apply(command).unwrap();
-    json!({ "frame": session.frame() })
+    session.frame()
 }
 
 fn new_note(session: &mut Session) -> Uuid {
@@ -34,10 +36,6 @@ fn edit(id: Uuid, edit_sequence: u64, title: &str, content: &str, tags_input: &s
     }
 }
 
-fn frame_of(session: &Session) -> Value {
-    serde_json::to_value(session.frame()).unwrap()
-}
-
 #[test]
 fn split_stacks_the_editor_above_preview_at_compact_width() {
     let temp = tempfile::tempdir().unwrap();
@@ -49,11 +47,10 @@ fn split_stacks_the_editor_above_preview_at_compact_width() {
             mode: EditorViewMode::Split,
         },
     );
-    let frame = frame_of(&session);
-    let stacked = &frame["layout"];
-    assert_eq!(stacked["axis"], "vertical");
-    assert_eq!(stacked["editor_min_height_px"].as_f64(), Some(340.0));
-    assert_eq!(stacked["preview_min_height_px"].as_f64(), Some(500.0));
+    let stacked = session.frame().layout;
+    assert_eq!(stacked.axis, Axis::Vertical);
+    assert_eq!(stacked.editor_min_height_px, 340.0);
+    assert_eq!(stacked.preview_min_height_px, 500.0);
 }
 
 #[test]
@@ -76,23 +73,16 @@ fn new_note_clears_search_tag_and_pinned_filters_so_the_note_is_visible() {
         },
     );
     let filtered = command(&mut session, Command::FilterPinned { pinned: true });
-    assert_eq!(filtered["frame"]["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(filtered.rows.len(), 1);
     let created = command(&mut session, Command::NewNote);
-    let snapshot = &created["frame"];
-    let new_id = &snapshot["selected_note"]["id"];
-    assert_ne!(new_id, &json!(existing));
-    assert_eq!(snapshot["rows"].as_array().unwrap().len(), 2);
-    assert!(
-        snapshot["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| &row["id"] == new_id)
-    );
-    assert_eq!(snapshot["search_input"], "");
-    assert_eq!(snapshot["active_tag"], Value::Null);
-    assert_eq!(snapshot["pinned_only"], false);
-    assert_eq!(snapshot["view_mode"], "write");
+    let new_id = created.selected_note.as_ref().unwrap().id;
+    assert_ne!(new_id, existing);
+    assert_eq!(created.rows.len(), 2);
+    assert!(created.rows.iter().any(|row| row.id == new_id));
+    assert_eq!(created.search_input, "");
+    assert_eq!(created.active_tag, None);
+    assert!(!created.pinned_only);
+    assert_eq!(created.view_mode, EditorViewMode::Write);
 }
 
 #[test]
@@ -119,18 +109,19 @@ fn pinned_filter_changes_visible_rows_without_changing_selection_search_or_revis
             tag: Some("Work".into()),
         },
     );
-    assert_eq!(before["frame"]["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(before.rows.len(), 2);
+    let revision = session.app.revision();
     let filtered = command(&mut session, Command::FilterPinned { pinned: true });
-    assert_eq!(filtered["frame"]["pinned_only"], true);
-    assert_eq!(filtered["frame"]["rows"].as_array().unwrap().len(), 1);
-    assert_eq!(filtered["frame"]["rows"][0]["id"], json!(first));
-    assert_eq!(filtered["frame"]["selected_note"]["id"], json!(second));
-    assert_eq!(filtered["frame"]["search_input"], "title:release");
-    assert_eq!(filtered["frame"]["active_tag"], "Work");
-    assert_eq!(filtered["frame"]["revision"], before["frame"]["revision"]);
+    assert!(filtered.pinned_only);
+    assert_eq!(filtered.rows.len(), 1);
+    assert_eq!(filtered.rows[0].id, first);
+    assert_eq!(filtered.selected_note.as_ref().unwrap().id, second);
+    assert_eq!(filtered.search_input, "title:release");
+    assert_eq!(filtered.active_tag.as_deref(), Some("Work"));
+    assert_eq!(session.app.revision(), revision);
     let all = command(&mut session, Command::FilterPinned { pinned: false });
-    assert_eq!(all["frame"]["pinned_only"], false);
-    assert_eq!(all["frame"]["rows"].as_array().unwrap().len(), 2);
+    assert!(!all.pinned_only);
+    assert_eq!(all.rows.len(), 2);
 }
 
 #[test]
@@ -143,8 +134,8 @@ fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
         &mut session,
         edit(first, 2, "日本語 📝", "café\n😀", "Work, Rust"),
     );
-    assert_eq!(edited["frame"]["selected_note"]["id"], json!(second));
-    assert_eq!(edited["frame"]["edit_sequence"], 2);
+    assert_eq!(edited.selected_note.unwrap().id, second);
+    assert_eq!(edited.edit_sequence, 2);
     assert_eq!(
         session
             .apply(edit(first, 1, "stale", "lost", ""))
@@ -152,39 +143,28 @@ fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
             .code,
         "stale_edit"
     );
-    command(&mut session, Command::Flush);
+    session.flush().unwrap();
     drop(session);
     let mut reopened = open(temp.path());
     let selected = command(&mut reopened, Command::SelectNote { id: first });
-    assert_eq!(selected["frame"]["selected_note"]["title"], "日本語 📝");
-    assert_eq!(selected["frame"]["selected_note"]["content"], "café\n😀");
-    assert_eq!(
-        selected["frame"]["selected_note"]["tags"],
-        json!(["Work", "Rust"])
-    );
+    assert_eq!(selected.selected_note.as_ref().unwrap().title, "日本語 📝");
+    assert_eq!(selected.selected_note.as_ref().unwrap().content, "café\n😀");
+    assert_eq!(selected.selected_note.unwrap().tags, ["Work", "Rust"]);
 }
 
 #[test]
 fn formatting_uses_byte_offsets_and_rejects_a_split_character() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let format = |start, end, content: &str, kind| Command::Format {
-        content: content.into(),
-        start,
-        end,
-        kind,
-    };
-    let Effect::Edit(result) = session
-        .apply(format(1, 10, "a😀é中z", MarkdownCommand::Bold))
-        .unwrap()
-    else {
-        panic!("format returns an edit");
-    };
-    assert_eq!(result.content, "a**😀é中**z");
-    assert_eq!(result.caret_byte, 14);
+    let result = session
+        .format("a😀é中z", 1, 10, MarkdownCommand::Bold)
+        .unwrap();
+    assert_eq!(result.replaced, 1..10);
+    assert_eq!(result.replacement, "**😀é中**");
+    assert_eq!(result.selection, 14..14);
     assert_eq!(
         session
-            .apply(format(1, 2, "😀", MarkdownCommand::Italic))
+            .format("😀", 1, 2, MarkdownCommand::Italic)
             .unwrap_err()
             .code,
         "invalid_selection"
@@ -201,10 +181,10 @@ fn failed_flush_keeps_pending_edits_and_same_session_can_retry() {
     let collection_path = temp.path().join("collection.json");
     std::fs::create_dir(&collection_path).unwrap();
     assert!(session.flush().is_err());
-    assert_eq!(frame_of(&session)["save_status"], "failed");
+    assert_eq!(session.frame().save_status, SaveStatus::Failed);
     std::fs::remove_dir(&collection_path).unwrap();
     session.flush().unwrap();
-    assert_eq!(frame_of(&session)["save_status"], "saved");
+    assert_eq!(session.frame().save_status, SaveStatus::Saved);
     drop(session);
     let reopened = open(temp.path());
     assert_eq!(reopened.app.workspace.notes()[0].title, "Must survive");
@@ -235,9 +215,9 @@ fn recovery_gates_mutations_and_preserves_corrupt_bytes_when_restoring_previous(
             .code,
         "storage_recovery"
     );
-    assert_eq!(frame_of(&session)["recovery"]["can_restore_previous"], true);
+    assert!(session.frame().recovery.unwrap().can_restore_previous);
     command(&mut session, Command::RestorePrevious);
-    assert!(frame_of(&session)["recovery"].is_null());
+    assert!(session.frame().recovery.is_none());
     assert_eq!(session.app.collection(), previous);
     let preserved = std::fs::read_dir(temp.path())
         .unwrap()
@@ -267,11 +247,11 @@ fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
             json: backup.clone(),
         },
     );
-    let pending = &preview["frame"]["confirm"];
-    assert_eq!(pending["title"], "Import these notes?");
-    assert_eq!(pending["action"], "Import");
+    let pending = preview.confirm.unwrap();
+    assert_eq!(pending.title, "Import these notes?");
+    assert_eq!(pending.action, "Import");
     assert_eq!(
-        pending["body"],
+        pending.body,
         "Notes in this file: 2\n\nNotes to add: 1\nNotes to replace: 1"
     );
     assert_ne!(session.app.workspace.notes()[0].title, "Replacement");
@@ -279,7 +259,7 @@ fn merge_import_previews_counts_then_replaces_identity_and_adds_new_note() {
     session.flush().unwrap();
     assert_eq!(session.app.workspace.notes().len(), 2);
     assert!(session.app.workspace.notes().contains(&replacement));
-    assert!(frame_of(&session)["confirm"].is_null());
+    assert!(session.frame().confirm.is_none());
 }
 
 #[test]
@@ -309,13 +289,8 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
             json: notebook.clone(),
         },
     );
-    assert_eq!(staged["frame"]["confirm"]["action"], "Import");
-    assert!(
-        staged["frame"]["confirm"]["body"]
-            .as_str()
-            .unwrap()
-            .contains("are not applied")
-    );
+    assert_eq!(staged.confirm.as_ref().unwrap().action, "Import");
+    assert!(staged.confirm.unwrap().body.contains("are not applied"));
     command(&mut session, Command::AcceptConfirm);
     assert_eq!(session.app.theme, ThemePreference::Light);
     assert!(session.app.workspace.recently_deleted_notes().is_empty());
@@ -330,7 +305,7 @@ fn complete_notebook_restores_an_empty_profile_and_merges_active_notes_otherwise
             json: notebook.clone(),
         },
     );
-    assert_eq!(staged["frame"]["confirm"]["action"], "Restore");
+    assert_eq!(staged.confirm.as_ref().unwrap().action, "Restore");
     command(&mut empty, Command::AcceptConfirm);
     assert_eq!(empty.app.theme, ThemePreference::Dark);
     assert_eq!(empty.app.workspace.notes()[0].id, active.id);
@@ -385,13 +360,8 @@ fn backup_health_changes_only_after_export_is_written_and_profiles_are_exclusive
         stored["last_successful_export_at"].as_str().unwrap(),
         embedded
     );
-    assert_eq!(reply["frame"]["backup_health"], "Up to date");
-    assert!(
-        reply["frame"]["suggested_export_name"]
-            .as_str()
-            .unwrap()
-            .starts_with("nota-backup-")
-    );
+    assert_eq!(reply.backup_health, "Up to date");
+    assert!(reply.suggested_export_name.starts_with("nota-backup-"));
 }
 
 #[test]
@@ -423,21 +393,21 @@ fn transition_restore_keeps_accepted_state_visible_until_metadata_save_can_retry
             json: transition.clone(),
         },
     );
-    assert_eq!(staged["frame"]["confirm"]["action"], "Restore");
+    assert_eq!(staged.confirm.as_ref().unwrap().action, "Restore");
     let reply = command(&mut session, Command::AcceptConfirm);
-    assert_eq!(reply["frame"]["selected_note"]["id"], json!(note.id));
-    assert_eq!(reply["frame"]["save_status"], "saving");
+    assert_eq!(reply.selected_note.unwrap().id, note.id);
+    assert_eq!(reply.save_status, SaveStatus::Saving);
     events
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
     let reply = command(&mut session, Command::Snapshot);
-    assert_eq!(reply["frame"]["save_status"], "failed");
-    assert_eq!(reply["frame"]["notification"]["tone"], "error");
+    assert_eq!(reply.save_status, SaveStatus::Failed);
+    assert_eq!(reply.notification.unwrap().tone, NotificationTone::Error);
     assert_eq!(session.app.workspace.notes(), std::slice::from_ref(&note));
     assert!(session.flush().is_err());
     std::fs::remove_dir(temp.path().join("preferences.json")).unwrap();
     session.flush().unwrap();
-    assert_eq!(frame_of(&session)["save_status"], "saved");
+    assert_eq!(session.frame().save_status, SaveStatus::Saved);
     drop(session);
     let reopened = open(temp.path());
     assert_eq!(reopened.app.workspace.notes(), &[note]);
@@ -482,8 +452,11 @@ fn transition_restore_reports_backup_health_failure_and_retries_on_close() {
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
     session.poll();
-    assert_eq!(frame_of(&session)["save_status"], "failed");
-    assert_eq!(frame_of(&session)["notification"]["tone"], "error");
+    assert_eq!(session.frame().save_status, SaveStatus::Failed);
+    assert_eq!(
+        session.frame().notification.unwrap().tone,
+        NotificationTone::Error
+    );
     assert!(session.flush().is_err());
     std::fs::remove_dir(temp.path().join("backup-health.json")).unwrap();
     session.flush().unwrap();
@@ -492,4 +465,21 @@ fn transition_restore_reports_backup_health_failure_and_retries_on_close() {
     assert_eq!(reopened.app.workspace.notes(), &[note]);
     assert_eq!(reopened.app.theme, ThemePreference::Light);
     assert_eq!(reopened.app.backup_health, Some(health));
+}
+
+#[test]
+fn an_unreadable_collection_fails_to_open_instead_of_entering_storage_recovery() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(temp.path().join("collection.json")).unwrap();
+
+    let opened = Session::open(SessionOptions {
+        data_directory: Some(temp.path().to_path_buf()),
+    });
+
+    let recovery = opened.as_ref().ok().map(|session| session.frame().recovery);
+    assert_eq!(
+        recovery, None,
+        "an IO read error must not open Storage Recovery"
+    );
+    assert_eq!(opened.err().map(|error| error.code), Some("storage"));
 }

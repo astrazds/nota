@@ -6,6 +6,8 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, Entity, MouseButton, Point, TestAppContext, VisualTestContext,
     Window, px, size,
 };
+use nota_app::EditorViewMode;
+use nota_app::app::SaveStatus;
 use nota_app::session::{Session, SessionOptions};
 use nota_gui::Shell;
 
@@ -63,7 +65,7 @@ fn a_typed_note_is_in_the_collection_file_when_the_window_may_close(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         let may_close = shell.update(cx, |shell, cx| shell.flush_before_close(window, cx));
         assert!(may_close);
-        assert_eq!(shell.read(cx).frame().save_status, "saved");
+        assert_eq!(shell.read(cx).frame().save_status, SaveStatus::Saved);
     })
     .unwrap();
     assert_eq!(
@@ -128,7 +130,7 @@ fn a_failed_flush_keeps_the_window_open_until_a_retry_succeeds(cx: &mut TestAppC
     cx.update_window(window, |_, window, cx| {
         std::fs::create_dir(&blocked).unwrap();
         assert!(!shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
-        assert_eq!(shell.read(cx).frame().save_status, "failed");
+        assert_eq!(shell.read(cx).frame().save_status, SaveStatus::Failed);
         std::fs::remove_dir(&blocked).unwrap();
         assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
     })
@@ -155,7 +157,7 @@ fn a_nonempty_profile_opens_in_preview_without_repeating_the_title(cx: &mut Test
     let (window, shell) = open_shell(profile.path(), cx);
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
-        assert_eq!(shell.read(cx).frame().view_mode, "preview");
+        assert_eq!(shell.read(cx).frame().view_mode, EditorViewMode::Preview);
         assert_eq!(window.find("note-title").value(), Some("Release plan"));
         assert!(window.try_find("note-body").is_none());
         let painted = painted_in(window, cx, "note-preview");
@@ -178,7 +180,7 @@ fn quick_capture_opens_write_and_the_footer_switches_view_modes(cx: &mut TestApp
     let (window, shell) = open_shell(profile.path(), cx);
     cx.update_window(window, |_, window, cx| {
         window.click("new-note", cx);
-        assert_eq!(shell.read(cx).frame().view_mode, "write");
+        assert_eq!(shell.read(cx).frame().view_mode, EditorViewMode::Write);
         assert!(window.try_find("note-body").is_some());
         assert!(window.try_find("note-preview").is_none());
 
@@ -307,8 +309,25 @@ fn formatting_wraps_the_selection_as_one_undo_step_and_keeps_the_caret_in_the_ed
     });
     assert_eq!(body_of(&shell, cx), "héllo wörld");
 
+    step(cx, &|window, cx| {
+        window.press("end", cx);
+        for _ in 0.."rld".chars().count() {
+            window.press("left", cx);
+        }
+    });
     step(cx, &|window, cx| window.click("format-task-list", cx));
-    assert_eq!(body_of(&shell, cx), "héllo - [ ] wörld");
+    assert_eq!(body_of(&shell, cx), "- [ ] héllo wörld");
+
+    step(cx, &|window, cx| window.input("!", cx));
+    assert_eq!(body_of(&shell, cx), "- [ ] héllo wö!rld");
+
+    step(cx, &|window, cx| {
+        window.press(&format!("{SECONDARY}-z"), cx)
+    });
+    step(cx, &|window, cx| {
+        window.press(&format!("{SECONDARY}-z"), cx)
+    });
+    assert_eq!(body_of(&shell, cx), "héllo wörld");
 }
 
 #[gpui_kit::test]
@@ -1024,4 +1043,37 @@ fn a_stored_window_size_that_is_too_small_is_raised(cx: &mut TestAppContext) {
         .update_window(window, |_, window, _| window.viewport_size())
         .unwrap();
     assert_eq!(viewport, size(px(360.), px(400.)));
+}
+
+#[gpui_kit::test]
+fn a_launch_error_shows_in_a_window_until_close(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let options = || SessionOptions {
+        data_directory: Some(profile.path().to_path_buf()),
+    };
+    let _running = nota_gui::open_session(options()).unwrap();
+    let second = nota_gui::open_session(options()).map_err(|error| error.message);
+    cx.update(|cx| nota_gui::open(second, cx));
+
+    let windows = cx.windows();
+    assert_eq!(windows.len(), 1, "a window opens for the error");
+    cx.update_window(windows[0], |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let shown: Vec<String> = texts(window)
+            .iter()
+            .map(|text| text.text().to_string())
+            .collect();
+        assert!(
+            shown.contains(&"Nota could not open".to_string()),
+            "{shown:?}"
+        );
+        assert!(
+            shown.contains(&"Nota is already open with this notebook.".to_string()),
+            "{shown:?}"
+        );
+        window.click("launch-error-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty(), "Close closes the window");
 }

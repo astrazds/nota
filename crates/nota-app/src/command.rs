@@ -1,29 +1,13 @@
 use std::path::PathBuf;
 
 use nota_core::editor_view::EditorViewMode;
-use nota_core::markdown_editing::MarkdownCommand;
 use nota_core::transition::ThemePreference;
 use uuid::Uuid;
-
-use crate::frame::Frame;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FormatEdit {
-    pub content: String,
-    pub caret_byte: usize,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Effect {
-    Frame(Box<Frame>),
-    Edit(FormatEdit),
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     Snapshot,
     NewNote,
-    Flush,
     Resize {
         width_px: f64,
     },
@@ -76,13 +60,6 @@ pub enum Command {
     },
     RestorePrevious,
     StartEmpty,
-    /// `start` and `end` are UTF-8 byte offsets into `content`.
-    Format {
-        content: String,
-        start: usize,
-        end: usize,
-        kind: MarkdownCommand,
-    },
     ApplyTagCleanup,
     AcceptTagSuggestion {
         input: String,

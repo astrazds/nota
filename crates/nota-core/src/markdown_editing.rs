@@ -17,9 +17,72 @@ enum Markup {
     /// Around the selection.
     Wrap(&'static str, &'static str),
     /// At the start of the line that holds the selection start.
-    FirstLine(&'static str),
+    FirstLine(LineMarker),
     /// At the start of every selected line.
-    EachLine(&'static str),
+    EachLine(LineMarker),
+}
+
+/// The Markdown that opens a line after its indentation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineMarker {
+    Heading,
+    Bullet,
+    Task,
+}
+
+impl LineMarker {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Heading => "## ",
+            Self::Bullet => "- ",
+            Self::Task => "- [ ] ",
+        }
+    }
+
+    /// How many bytes of `existing` (a marker and its byte length) writing `self` replaces,
+    /// or `None` when the line keeps its marker.
+    fn replaced_len(self, existing: Option<(Self, usize)>) -> Option<usize> {
+        match (self, existing) {
+            (_, None) => Some(0),
+            (Self::Heading, Some((Self::Heading, len))) => Some(len),
+            (Self::Heading, Some(_)) => None,
+            (Self::Bullet, Some((Self::Task, len))) | (Self::Task, Some((Self::Bullet, len))) => {
+                Some(len)
+            }
+            (Self::Bullet | Self::Task, Some((Self::Heading, _))) => Some(0),
+            (Self::Bullet, Some((Self::Bullet, _))) | (Self::Task, Some((Self::Task, _))) => None,
+        }
+    }
+}
+
+/// Splits the start of `line` into its indentation length and its marker with the marker's
+/// byte length, separating space included.
+fn parse_line_prefix(line: &str) -> (usize, Option<(LineMarker, usize)>) {
+    let line = line.split(['\r', '\n']).next().unwrap_or_default();
+    let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+    let rest = &line[indent..];
+    // A marker ends at a space, a tab, or the end of the line.
+    let ends_marker = |after: &str| after.is_empty() || after.starts_with([' ', '\t']);
+    let spaced = |len: usize| len + usize::from(rest[len..].starts_with([' ', '\t']));
+    let hashes = rest.len() - rest.trim_start_matches('#').len();
+    let marker = if (1..=6).contains(&hashes) && ends_marker(&rest[hashes..]) {
+        Some((LineMarker::Heading, spaced(hashes)))
+    } else if rest.starts_with(['-', '*', '+']) && ends_marker(&rest[1..]) {
+        let bullet = spaced(1);
+        let after = &rest[bullet..];
+        if ["[ ]", "[x]", "[X]"]
+            .iter()
+            .any(|box_| after.starts_with(box_))
+            && ends_marker(&after[3..])
+        {
+            Some((LineMarker::Task, spaced(bullet + 3)))
+        } else {
+            Some((LineMarker::Bullet, bullet))
+        }
+    } else {
+        None
+    };
+    (indent, marker)
 }
 
 impl MarkdownCommand {
@@ -27,11 +90,11 @@ impl MarkdownCommand {
         match self {
             Self::Bold => Markup::Wrap("**", "**"),
             Self::Italic => Markup::Wrap("*", "*"),
-            Self::Heading => Markup::FirstLine("## "),
-            Self::BulletList => Markup::EachLine("- "),
+            Self::Heading => Markup::FirstLine(LineMarker::Heading),
+            Self::BulletList => Markup::EachLine(LineMarker::Bullet),
             Self::Link => Markup::Wrap("[", "](https://example.com)"),
             Self::Strikethrough => Markup::Wrap("~~", "~~"),
-            Self::TaskList => Markup::EachLine("- [ ] "),
+            Self::TaskList => Markup::EachLine(LineMarker::Task),
             Self::Table => Markup::Wrap(
                 "\n| Column 1 | Column 2 |\n| --- | --- |\n| Value 1 | Value 2 |\n",
                 "",
@@ -128,14 +191,15 @@ pub fn apply_markdown_command(
     }
 }
 
-/// Puts `marker` at the start of each line from the one holding `start` to the one holding
-/// `last`, and keeps the selection `start..end` on the same characters.
+/// Writes `marker` after the indentation of each line from the one holding `start` to the one
+/// holding `last`, in place of an existing marker it replaces, and keeps the selection
+/// `start..end` on the same characters.
 fn mark_lines(
     content: &str,
     start: usize,
     end: usize,
     last: usize,
-    marker: &str,
+    marker: LineMarker,
 ) -> FormattingResult {
     let first_line = content[..start]
         .rfind('\n')
@@ -152,28 +216,50 @@ fn mark_lines(
             .map(|(newline, _)| first_line + newline + 1),
     );
     let several_lines = content[first_line..last].contains('\n');
-    let mut replacement = String::with_capacity(end - first_line + marker.len());
+    let text = marker.text();
+    let mut replacement = String::with_capacity(end - first_line + text.len());
     let mut copied = first_line;
-    let mut start_shift = 0;
+    // The replaced marker ranges, in order.
+    let mut edits = Vec::new();
     for line_start in line_starts {
         let line = &content[line_start..];
         let blank = line.is_empty() || line.starts_with('\n') || line.starts_with("\r\n");
-        if line.starts_with(marker) || (several_lines && blank) {
+        if several_lines && blank {
             continue;
         }
-        replacement.push_str(&content[copied..line_start]);
-        replacement.push_str(marker);
-        copied = line_start;
-        if line_start <= start {
-            start_shift = marker.len();
-        }
+        let (indent, existing) = parse_line_prefix(line);
+        let Some(old_len) = marker.replaced_len(existing) else {
+            continue;
+        };
+        let at = line_start + indent;
+        replacement.push_str(&content[copied..at]);
+        replacement.push_str(text);
+        copied = at + old_len;
+        edits.push(at..copied);
     }
-    replacement.push_str(&content[copied..end]);
-    let new_end = first_line + replacement.len();
+    // A selection end inside the last replaced marker still replaces the whole marker.
+    let replaced_end = end.max(copied);
+    replacement.push_str(&content[copied..replaced_end]);
+    // A position inside a replaced marker has no character left, so it moves to the
+    // marker start.
+    let moved = |position: usize| {
+        let (mut added, mut removed) = (0, 0);
+        for edit in &edits {
+            if position < edit.start {
+                break;
+            }
+            if position < edit.end {
+                return edit.start + added - removed;
+            }
+            added += text.len();
+            removed += edit.len();
+        }
+        position + added - removed
+    };
     FormattingResult {
-        replaced: first_line..end,
+        replaced: first_line..replaced_end,
         replacement,
-        selection: start + start_shift..new_end,
+        selection: moved(start)..moved(end),
     }
 }
 
@@ -352,6 +438,150 @@ mod tests {
         assert_eq!(
             format("- a\nb", 0, 5, MarkdownCommand::BulletList).0,
             "- a\n- b"
+        );
+    }
+
+    /// The line after `command` with the caret at the end, and the caret text.
+    fn format_line(content: &str, command: MarkdownCommand) -> (String, String) {
+        let (body, selection) = format(content, content.len(), content.len(), command);
+        assert!(selection.is_empty());
+        let after = body[selection.start..].to_string();
+        (body, after)
+    }
+
+    #[test]
+    fn a_marker_followed_by_a_tab_is_replaced_not_stacked() {
+        assert_eq!(
+            format_line("-\titém", MarkdownCommand::TaskList).0,
+            "- [ ] itém"
+        );
+        assert_eq!(
+            format_line("#\tTïtle", MarkdownCommand::Heading).0,
+            "## Tïtle"
+        );
+    }
+
+    #[test]
+    fn heading_sets_any_heading_level_to_two() {
+        for (content, expected) in [
+            ("# Tïtle", "## Tïtle"),
+            ("## Tïtle", "## Tïtle"),
+            ("###### Tïtle", "## Tïtle"),
+            ("  ### Tïtle", "  ## Tïtle"),
+            ("\tplaïn", "\t## plaïn"),
+        ] {
+            assert_eq!(format_line(content, MarkdownCommand::Heading).0, expected);
+        }
+    }
+
+    #[test]
+    fn heading_leaves_a_list_line_alone() {
+        for content in ["- itém", "  * itém", "+ [ ] tâsk", "- [x] dône"] {
+            assert_eq!(
+                format_line(content, MarkdownCommand::Heading).0,
+                content,
+                "{content}"
+            );
+        }
+    }
+
+    #[test]
+    fn bullet_list_turns_a_task_into_a_bullet_and_leaves_a_bullet_alone() {
+        for (content, expected) in [
+            ("- [ ] tâsk", "- tâsk"),
+            ("- [x] dône", "- dône"),
+            ("  * [X] dône", "  - dône"),
+            ("- itém", "- itém"),
+            ("* itém", "* itém"),
+            ("  + itém", "  + itém"),
+            ("  plaïn", "  - plaïn"),
+        ] {
+            assert_eq!(
+                format_line(content, MarkdownCommand::BulletList).0,
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn task_list_turns_a_bullet_into_a_task_and_leaves_a_task_alone() {
+        for (content, expected) in [
+            ("- itém", "- [ ] itém"),
+            ("  + itém", "  - [ ] itém"),
+            ("- [ ] tâsk", "- [ ] tâsk"),
+            ("* [x] dône", "* [x] dône"),
+            ("  - [X] dône", "  - [X] dône"),
+            ("\tplaïn", "\t- [ ] plaïn"),
+        ] {
+            assert_eq!(format_line(content, MarkdownCommand::TaskList).0, expected);
+        }
+    }
+
+    #[test]
+    fn list_formats_rewrite_each_line_of_a_mixed_windows_selection() {
+        let content = "- [ ] Tâsk\r\n  * itém\r\nplaïn\r\n\r\n+ [x] dône";
+        let start = content.find("âsk").unwrap();
+        for (command, expected) in [
+            (
+                MarkdownCommand::BulletList,
+                "- Tâsk\r\n  * itém\r\n- plaïn\r\n\r\n- dône",
+            ),
+            (
+                MarkdownCommand::TaskList,
+                "- [ ] Tâsk\r\n  - [ ] itém\r\n- [ ] plaïn\r\n\r\n+ [x] dône",
+            ),
+        ] {
+            let (body, selection) = format(content, start, content.len(), command);
+            assert_eq!(body, expected);
+            assert!(body[selection.clone()].starts_with("âsk\r\n"));
+            assert!(body[selection].ends_with("dône"));
+        }
+    }
+
+    #[test]
+    fn a_replaced_marker_keeps_the_caret_on_its_character() {
+        let after_caret = |content: &str, caret: usize, command| {
+            let (body, selection) = format(content, caret, caret, command);
+            body[selection.start..].to_string()
+        };
+        let task = "- [ ] tâsk";
+        assert_eq!(
+            after_caret(task, task.find("âsk").unwrap(), MarkdownCommand::BulletList),
+            "âsk"
+        );
+        let bullet = "- itém";
+        assert_eq!(
+            after_caret(
+                bullet,
+                bullet.find("tém").unwrap(),
+                MarkdownCommand::TaskList
+            ),
+            "tém"
+        );
+        let heading = "### Tïtle";
+        assert_eq!(
+            after_caret(
+                heading,
+                heading.find("ïtle").unwrap(),
+                MarkdownCommand::Heading
+            ),
+            "ïtle"
+        );
+    }
+
+    #[test]
+    fn a_caret_inside_a_replaced_marker_moves_to_the_marker_start() {
+        assert_eq!(
+            format("### Tïtle", 2, 2, MarkdownCommand::Heading),
+            ("## Tïtle".to_string(), 0..0)
+        );
+        assert_eq!(
+            format("  - [ ] tâsk", 5, 5, MarkdownCommand::BulletList),
+            ("  - tâsk".to_string(), 2..2)
+        );
+        assert_eq!(
+            format("a\n- [ ] b", 0, 5, MarkdownCommand::BulletList),
+            ("- a\n- b".to_string(), 2..4)
         );
     }
 

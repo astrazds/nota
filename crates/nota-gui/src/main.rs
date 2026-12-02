@@ -1,10 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::rc::Rc;
 
 use nota_app::session::SessionOptions;
 use nota_gui::{Icons, open_session};
@@ -55,16 +53,18 @@ fn main() -> ExitCode {
             open_session(SessionOptions { data_directory }).map_err(|error| error.message)
         }
     });
-    let main_window = Rc::new(Cell::new(false));
-    let opened_main = main_window.clone();
-    gpui_kit::application()
-        .with_assets(Icons)
-        .run(move |cx| opened_main.set(nota_gui::open(opened, cx)));
-    if main_window.get() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    gpui_kit::application().with_assets(Icons).run(move |cx| {
+        if nota_gui::open(opened, cx) {
+            return;
+        }
+        // On macOS GPUI quits through `[NSApp terminate:]`, which ends the process with
+        // code 0 and never returns from `run`, so a launch error exits here instead.
+        if cx.windows().is_empty() {
+            std::process::exit(1);
+        }
+        cx.on_window_closed(|_, _| std::process::exit(1)).detach();
+    });
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

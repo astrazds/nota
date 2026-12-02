@@ -67,16 +67,28 @@ impl Note {
 }
 
 fn line_word_count(line: &str) -> usize {
-    let mut words = line
+    let mut tokens = line
         .split_whitespace()
+        .skip_while(|token| token.bytes().all(|byte| byte == b'>'))
+        .peekable();
+    // A ticked box is markup like `[ ]`, but its letter keeps it past the
+    // punctuation filter below, so drop it where it marks a task item.
+    let list_marker = tokens
+        .next_if(|token| matches!(*token, "-" | "*" | "+") || is_ordered_list_marker(token))
+        .is_some();
+    if list_marker {
+        tokens.next_if(|token| matches!(*token, "[x]" | "[X]"));
+    }
+    let mut words = tokens
         .filter(|word| {
             word.chars()
                 .any(|ch| !matches!(ch, '#' | '*' | '-' | '+' | '[' | ']' | '>'))
         })
         .peekable();
-    if words
-        .peek()
-        .is_some_and(|word| is_ordered_list_marker(word))
+    if !list_marker
+        && words
+            .peek()
+            .is_some_and(|word| is_ordered_list_marker(word))
     {
         words.next();
     }
@@ -160,7 +172,7 @@ mod tests {
         let note = Note::new(String::new(), "## 日本語 ** text **\n> [ ] reminder".into());
         assert_eq!(note.word_count(), 3);
         let sample = Note::new("A slower Sunday".into(), "Leave a little room for the things that make the week feel lighter. No schedule, just a few things worth making time for.\n\n## A few good things\n\n- Walk by the water before the city wakes up\n- Find something new at the bookshop\n- Cook a meal that takes its time\n\n## Before Monday\n\n- [x] Put the phone away for the morning\n- [ ] Write a page, without editing it\n- [ ] Call someone I miss\n\n> A quiet day is still a full day.".into());
-        assert_eq!(sample.word_count(), 77);
+        assert_eq!(sample.word_count(), 76);
     }
 
     #[test]
@@ -173,6 +185,24 @@ mod tests {
         assert_eq!(count("1. one\n2. two"), 2);
         assert_eq!(count("  9) one\n> 10. two"), 2);
         assert_eq!(count("Chapter 1. ends"), 3);
+    }
+
+    #[test]
+    fn a_number_after_a_list_marker_is_a_word() {
+        let note = Note::new(String::new(), "1. 2024. Moved house".to_string());
+        assert_eq!(note.word_count(), 3);
+    }
+
+    #[test]
+    fn word_count_is_the_same_for_a_ticked_and_an_open_task() {
+        let count = |content: &str| Note::new(String::new(), content.into()).word_count();
+        assert_eq!(count("- [ ] one"), 1);
+        assert_eq!(count("- [x] one"), 1);
+        assert_eq!(count("* [X] one"), 1);
+        assert_eq!(count("  1. [x] one"), 1);
+        assert_eq!(count("> - [x] one"), 1);
+        assert_eq!(count("Mark it [x] when done"), 5);
+        assert_eq!(count("[x] one"), 2);
     }
 
     #[test]

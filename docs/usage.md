@@ -12,10 +12,12 @@ Select **New note** in the top bar or press `Ctrl+N`. Nota selects the new
 Note, switches to Write, and puts the caret in the Note Title. Edit the title
 and the Markdown body directly.
 
-The formatting buttons sit between the Note Metadata and the body. They wrap
-the selected text or insert Markdown at the caret: **Bold**, **Italic**,
-**Heading**, **Bullet list**, **Link**, **Strikethrough**, **Task list**, and
-**Insert table**. One formatting action is one undo step.
+The formatting buttons sit between the Note Metadata and the body. **Bold**,
+**Italic**, **Link**, **Strikethrough**, and **Insert table** wrap the
+selected text or insert Markdown at the caret. **Heading** starts the line
+that holds the caret. **Bullet list** and **Task list** start every selected
+line. A line that already starts with that Markdown stays unchanged. One
+formatting action is one undo step.
 
 Use **Write**, **Preview**, and **Split** in the footer.
 

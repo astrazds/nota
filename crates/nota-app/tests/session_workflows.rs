@@ -180,8 +180,9 @@ fn formatting_uses_byte_offsets_and_rejects_a_split_character() {
     else {
         panic!("format returns an edit");
     };
-    assert_eq!(result.content, "a**😀é中**z");
-    assert_eq!(result.caret_byte, 14);
+    assert_eq!(result.replaced, 1..10);
+    assert_eq!(result.replacement, "**😀é中**");
+    assert_eq!(result.selection, 14..14);
     assert_eq!(
         session
             .apply(format(1, 2, "😀", MarkdownCommand::Italic))

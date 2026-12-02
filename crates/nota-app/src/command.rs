@@ -1,22 +1,16 @@
 use std::path::PathBuf;
 
 use nota_core::editor_view::EditorViewMode;
-use nota_core::markdown_editing::MarkdownCommand;
+use nota_core::markdown_editing::{FormattingResult, MarkdownCommand};
 use nota_core::transition::ThemePreference;
 use uuid::Uuid;
 
 use crate::frame::Frame;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FormatEdit {
-    pub content: String,
-    pub caret_byte: usize,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Frame(Box<Frame>),
-    Edit(FormatEdit),
+    Edit(FormattingResult),
 }
 
 #[derive(Debug, Clone, PartialEq)]

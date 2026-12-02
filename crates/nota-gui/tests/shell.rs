@@ -307,8 +307,25 @@ fn formatting_wraps_the_selection_as_one_undo_step_and_keeps_the_caret_in_the_ed
     });
     assert_eq!(body_of(&shell, cx), "héllo wörld");
 
+    step(cx, &|window, cx| {
+        window.press("end", cx);
+        for _ in 0.."rld".chars().count() {
+            window.press("left", cx);
+        }
+    });
     step(cx, &|window, cx| window.click("format-task-list", cx));
-    assert_eq!(body_of(&shell, cx), "héllo - [ ] wörld");
+    assert_eq!(body_of(&shell, cx), "- [ ] héllo wörld");
+
+    step(cx, &|window, cx| window.input("!", cx));
+    assert_eq!(body_of(&shell, cx), "- [ ] héllo wö!rld");
+
+    step(cx, &|window, cx| {
+        window.press(&format!("{SECONDARY}-z"), cx)
+    });
+    step(cx, &|window, cx| {
+        window.press(&format!("{SECONDARY}-z"), cx)
+    });
+    assert_eq!(body_of(&shell, cx), "héllo wörld");
 }
 
 #[gpui_kit::test]

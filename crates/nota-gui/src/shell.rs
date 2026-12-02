@@ -165,10 +165,11 @@ impl Shell {
         let Some(Effect::Edit(edit)) = self.apply(command, window, cx) else {
             return;
         };
-        // `set_value` would clear the undo history, so only the selection is replaced.
-        let formatted = edit.content[selection.start..edit.caret_byte].to_string();
+        // `set_value` would clear the undo history, so only the edited range is replaced.
         self.body.update(cx, |body, cx| {
-            body.replace(formatted, window, cx);
+            body.set_selected_range(edit.replaced, cx);
+            body.replace(edit.replacement, window, cx);
+            body.set_selected_range(edit.selection, cx);
             body.focus(window, cx);
         });
         self.push_edit(window, cx);

@@ -17,7 +17,7 @@ use nota_core::product::{
 };
 
 use crate::app::{AppModel, AppliedImport, NotificationTone, SaveStatus};
-use crate::command::{Command, Effect, FormatEdit};
+use crate::command::{Command, Effect};
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
 use crate::storage::{
@@ -374,11 +374,9 @@ impl Session {
             } => {
                 let selection = ByteSelection::new(&content, start, end)
                     .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
-                let formatted = apply_markdown_command(&content, selection, kind);
-                return Ok(Effect::Edit(FormatEdit {
-                    content: formatted.content,
-                    caret_byte: formatted.caret_byte,
-                }));
+                return Ok(Effect::Edit(apply_markdown_command(
+                    &content, selection, kind,
+                )));
             }
             Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();

@@ -90,8 +90,9 @@ selected Note changes, so a save response never resets the caret or the undo
 history.
 
 Core Markdown formatting accepts UTF-8 byte ranges, and the editor reports
-its selection in UTF-8 bytes. `Shell::format` sends `Command::Format` and
-replaces only the selection with the result. That makes one formatting action
+its selection in UTF-8 bytes. `Shell::format` calls `Session::format`, which
+returns the replaced byte range, its new text, and the new selection. The
+shell applies that as one replacement. That makes one formatting action
 one undo step.
 
 ### Preview

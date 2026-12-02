@@ -265,6 +265,24 @@ fn asking_to_delete_selects_the_note_keeps_the_drawer_and_names_it() {
 }
 
 #[test]
+fn accepting_a_delete_removes_the_note_that_was_asked_about_not_the_later_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = open(temp.path());
+    let first = new_note(&mut session);
+    command(&mut session, edit(first, 1, "First", "", ""));
+    let second = new_note(&mut session);
+    command(&mut session, edit(second, 2, "Second", "", ""));
+
+    command(&mut session, Command::AskDelete { id: first });
+    command(&mut session, Command::SelectNote { id: second });
+    let accepted = command(&mut session, Command::AcceptConfirm);
+
+    assert_eq!(accepted.recently_deleted.len(), 1);
+    assert_eq!(accepted.recently_deleted[0].id, first);
+    assert_eq!(accepted.selected_note.unwrap().id, second);
+}
+
+#[test]
 fn clear_deleted_prompt_is_absent_when_nothing_is_deleted_and_counts_when_asked() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());

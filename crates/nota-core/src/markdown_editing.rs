@@ -39,25 +39,35 @@ impl LineMarker {
         }
     }
 
-    /// How many bytes of `existing` (a marker and its byte length) writing `self` replaces,
-    /// or `None` when the line keeps its marker.
-    fn replaced_len(self, existing: Option<(Self, usize)>) -> Option<usize> {
+    /// How many bytes after the indentation writing `self` replaces, or `None` when the line
+    /// keeps its start.
+    fn replaced_len(self, existing: LineStart) -> Option<usize> {
         match (self, existing) {
-            (_, None) => Some(0),
-            (Self::Heading, Some((Self::Heading, len))) => Some(len),
-            (Self::Heading, Some(_)) => None,
-            (Self::Bullet, Some((Self::Task, len))) | (Self::Task, Some((Self::Bullet, len))) => {
-                Some(len)
-            }
-            (Self::Bullet | Self::Task, Some((Self::Heading, _))) => Some(0),
-            (Self::Bullet, Some((Self::Bullet, _))) | (Self::Task, Some((Self::Task, _))) => None,
+            (_, LineStart::Text) => Some(0),
+            (_, LineStart::ThematicBreak) => None,
+            (Self::Heading, LineStart::Marker(Self::Heading, len)) => Some(len),
+            (Self::Bullet, LineStart::Marker(Self::Task, len))
+            | (Self::Task, LineStart::Marker(Self::Bullet, len)) => Some(len),
+            (Self::Heading, LineStart::Marker(Self::Bullet | Self::Task, _))
+            | (Self::Bullet | Self::Task, LineStart::Marker(Self::Heading, _))
+            | (Self::Bullet, LineStart::Marker(Self::Bullet, _))
+            | (Self::Task, LineStart::Marker(Self::Task, _)) => None,
         }
     }
 }
 
-/// Splits the start of `line` into its indentation length and its marker with the marker's
-/// byte length, separating space included.
-fn parse_line_prefix(line: &str) -> (usize, Option<(LineMarker, usize)>) {
+/// What a line holds after its indentation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineStart {
+    /// A marker and its byte length, separating space included.
+    Marker(LineMarker, usize),
+    /// A run such as `---` or `* * *` that draws a horizontal rule.
+    ThematicBreak,
+    Text,
+}
+
+/// Splits the start of `line` into its indentation length and what follows it.
+fn parse_line_prefix(line: &str) -> (usize, LineStart) {
     let line = line.split(['\r', '\n']).next().unwrap_or_default();
     let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
     let rest = &line[indent..];
@@ -65,8 +75,10 @@ fn parse_line_prefix(line: &str) -> (usize, Option<(LineMarker, usize)>) {
     let ends_marker = |after: &str| after.is_empty() || after.starts_with([' ', '\t']);
     let spaced = |len: usize| len + usize::from(rest[len..].starts_with([' ', '\t']));
     let hashes = rest.len() - rest.trim_start_matches('#').len();
-    let marker = if (1..=6).contains(&hashes) && ends_marker(&rest[hashes..]) {
-        Some((LineMarker::Heading, spaced(hashes)))
+    let start = if is_thematic_break(&line[..indent], rest) {
+        LineStart::ThematicBreak
+    } else if (1..=6).contains(&hashes) && ends_marker(&rest[hashes..]) {
+        LineStart::Marker(LineMarker::Heading, spaced(hashes))
     } else if rest.starts_with(['-', '*', '+']) && ends_marker(&rest[1..]) {
         let bullet = spaced(1);
         let after = &rest[bullet..];
@@ -75,14 +87,26 @@ fn parse_line_prefix(line: &str) -> (usize, Option<(LineMarker, usize)>) {
             .any(|box_| after.starts_with(box_))
             && ends_marker(&after[3..])
         {
-            Some((LineMarker::Task, spaced(bullet + 3)))
+            LineStart::Marker(LineMarker::Task, spaced(bullet + 3))
         } else {
-            Some((LineMarker::Bullet, bullet))
+            LineStart::Marker(LineMarker::Bullet, bullet)
         }
     } else {
-        None
+        LineStart::Text
     };
-    (indent, marker)
+    (indent, start)
+}
+
+/// A CommonMark thematic break: at most three spaces of indentation, then three or more of one
+/// of `-`, `*`, `_`, with only spaces or tabs between and after them.
+fn is_thematic_break(indent: &str, rest: &str) -> bool {
+    let Some(mark) = rest.chars().next().filter(|c| matches!(c, '-' | '*' | '_')) else {
+        return false;
+    };
+    indent.len() <= 3
+        && !indent.contains('\t')
+        && rest.chars().all(|c| c == mark || c == ' ' || c == '\t')
+        && rest.matches(mark).count() >= 3
 }
 
 impl MarkdownCommand {
@@ -514,6 +538,108 @@ mod tests {
             ("\tplaïn", "\t- [ ] plaïn"),
         ] {
             assert_eq!(format_line(content, MarkdownCommand::TaskList).0, expected);
+        }
+    }
+
+    const LINE_FORMATS: [MarkdownCommand; 3] = [
+        MarkdownCommand::Heading,
+        MarkdownCommand::BulletList,
+        MarkdownCommand::TaskList,
+    ];
+
+    #[test]
+    fn line_formats_leave_a_thematic_break_alone() {
+        for content in [
+            "---",
+            "- - -",
+            "***",
+            "* * *",
+            "___",
+            "_ _ _",
+            " ---",
+            "   -\t- -  ",
+            "*****",
+        ] {
+            for command in LINE_FORMATS {
+                assert_eq!(
+                    format_line(content, command).0,
+                    content,
+                    "{command:?} on {content:?}"
+                );
+            }
+        }
+        for command in LINE_FORMATS {
+            assert_eq!(
+                format("- - -\r\nnëxt", 0, 0, command),
+                ("- - -\r\nnëxt".to_string(), 0..0),
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_that_only_looks_like_a_thematic_break_is_marked() {
+        for (content, expected) in [
+            ("--", "- [ ] --"),
+            ("- - x", "- [ ] - x"),
+            ("-- -x", "- [ ] -- -x"),
+            ("-*-", "- [ ] -*-"),
+            ("    ---", "    - [ ] ---"),
+        ] {
+            assert_eq!(format_line(content, MarkdownCommand::TaskList).0, expected);
+        }
+    }
+
+    #[test]
+    fn list_formats_leave_a_heading_line_alone() {
+        for content in ["# Tïtle", "  ## Tïtle", "###### Tïtle", "#\tTïtle", "#"] {
+            for command in [MarkdownCommand::BulletList, MarkdownCommand::TaskList] {
+                assert_eq!(
+                    format_line(content, command).0,
+                    content,
+                    "{command:?} on {content:?}"
+                );
+            }
+        }
+        assert_eq!(
+            format_line("#hashtäg", MarkdownCommand::BulletList).0,
+            "- #hashtäg"
+        );
+    }
+
+    #[test]
+    fn list_formats_skip_headings_and_breaks_in_a_mixed_windows_selection() {
+        let content = "# Tïtle\r\nplaïn\r\n- - -\r\n* itém\r\n___";
+        let start = content.find("ïtle").unwrap();
+        for (command, expected) in [
+            (
+                MarkdownCommand::BulletList,
+                "# Tïtle\r\n- plaïn\r\n- - -\r\n* itém\r\n___",
+            ),
+            (
+                MarkdownCommand::TaskList,
+                "# Tïtle\r\n- [ ] plaïn\r\n- - -\r\n- [ ] itém\r\n___",
+            ),
+        ] {
+            let (body, selection) = format(content, start, content.len(), command);
+            assert_eq!(body, expected);
+            assert_eq!(selection, body.find("ïtle").unwrap()..body.len());
+        }
+    }
+
+    #[test]
+    fn a_selection_of_only_skipped_lines_changes_nothing() {
+        // Heading marks only the first line, the break.
+        let content = "---\r\n# Tïtle\r\n\r\n* * *";
+        for command in LINE_FORMATS {
+            let selection = ByteSelection::new(content, 1, content.len()).unwrap();
+            let result = apply_markdown_command(content, selection, command);
+            assert_eq!(
+                result.replacement,
+                &content[result.replaced.clone()],
+                "{command:?}"
+            );
+            assert_eq!(result.selection, 1..content.len(), "{command:?}");
         }
     }
 

@@ -234,7 +234,10 @@ impl Shell {
             .frame
             .selected_note
             .as_ref()
-            .map(|note| format!("{} words", note.word_count()));
+            .map(|note| match note.word_count() {
+                1 => "1 word".to_string(),
+                count => format!("{count} words"),
+            });
         div()
             .h_flex()
             .gap_3()
@@ -334,7 +337,7 @@ fn preview(note: &Note, size: Pixels) -> impl IntoElement {
         .line_height(relative(1.9))
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
         .on_link_click(|url, _, _, cx| {
-            if let Some(target) = external_navigation_target(url, true) {
+            if let Some(target) = external_navigation_target(url) {
                 cx.open_url(target.as_str());
             }
         })

@@ -169,33 +169,6 @@ fn merge_import_recovers_a_same_identity_note_from_recently_deleted() {
 }
 
 #[test]
-fn previews_merge_import_impact_without_mutating_current_notes() {
-    let original_note = note_with_fields();
-    let mut replacement_note = original_note.clone();
-    replacement_note.title = "Imported replacement".to_string();
-    let imported_only = Note {
-        id: Uuid::parse_str("33333333-3333-3333-3333-333333333333").unwrap(),
-        title: "Imported only".to_string(),
-        content: "New imported content".to_string(),
-        tags: vec!["new".to_string()],
-        is_pinned: false,
-        created: Utc.with_ymd_and_hms(2026, 5, 1, 9, 0, 0).unwrap(),
-        last_modified: Utc.with_ymd_and_hms(2026, 5, 2, 9, 0, 0).unwrap(),
-    };
-    let backup_json =
-        export_flat_collection_backup(&[replacement_note.clone(), imported_only.clone()]).unwrap();
-    let notes = vec![original_note.clone()];
-
-    let preview = preview_flat_collection_backup(&notes, &backup_json).unwrap();
-
-    assert_eq!(preview.notes_to_add, 1);
-    assert_eq!(preview.notes_to_replace, 1);
-    assert_eq!(preview.total_imported_notes, 2);
-    assert_eq!(preview.selected_id, Some(replacement_note.id));
-    assert_eq!(notes, vec![original_note]);
-}
-
-#[test]
 fn invalid_backups_fail_without_mutating_the_current_collection() {
     let original_notes = vec![note_with_fields()];
     let invalid_cases = [

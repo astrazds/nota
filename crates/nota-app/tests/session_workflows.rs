@@ -445,7 +445,7 @@ fn transition_restore_keeps_accepted_state_visible_until_metadata_save_can_retry
 }
 
 #[test]
-fn gtk_transition_restore_reports_backup_health_failure_and_retries_on_close() {
+fn transition_restore_reports_backup_health_failure_and_retries_on_close() {
     use nota_core::backup::BackupHealthRecord;
     use nota_core::transition::{ThemePreference, export_desktop_transition};
     let temp = tempfile::tempdir().unwrap();

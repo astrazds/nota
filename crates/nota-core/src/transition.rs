@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fmt;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -13,10 +12,6 @@ const TRANSITION_VERSION: u32 = 1;
 const TRANSITION_KIND: &str = "nota.desktop_transition";
 const LEGACY_TRANSITION_KIND: &str = "noter.desktop_transition";
 
-pub fn desktop_transition_file_name(now: DateTime<Utc>) -> String {
-    format!("nota-desktop-transition-{}.json", now.format("%Y-%m-%d"))
-}
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemePreference {
@@ -26,7 +21,7 @@ pub enum ThemePreference {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DesktopTransitionBundle {
+pub(crate) struct DesktopTransitionBundle {
     pub version: u32,
     pub kind: String,
     pub notes: Vec<Note>,
@@ -150,7 +145,6 @@ pub fn import_desktop_transition(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn exact_restore_is_allowed_only_into_an_empty_collection() {
@@ -186,14 +180,5 @@ mod tests {
         .expect_err("one Note identity cannot exist in both collections");
 
         assert!(matches!(error, TransitionError::DuplicateNoteId(id) if id == note.id));
-    }
-
-    #[test]
-    fn transition_filename_is_distinct_from_normal_backup() {
-        let now = Utc.with_ymd_and_hms(2026, 9, 3, 12, 0, 0).unwrap();
-        assert_eq!(
-            desktop_transition_file_name(now),
-            "nota-desktop-transition-2026-09-03.json"
-        );
     }
 }

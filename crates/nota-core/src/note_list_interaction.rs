@@ -1,9 +1,6 @@
 use crate::model::Note;
 use crate::note_discovery::{NoteListProjection, project_note_list};
 use crate::product::ProductText;
-use uuid::Uuid;
-
-pub const SEARCH_DEBOUNCE_MS: i32 = 200;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct NoteListInteraction {
@@ -16,10 +13,6 @@ pub struct NoteListInteraction {
 impl NoteListInteraction {
     pub fn search_input(&self) -> &str {
         &self.search_input
-    }
-
-    pub fn committed_search(&self) -> &str {
-        &self.committed_search
     }
 
     pub fn active_tag(&self) -> Option<&str> {
@@ -55,17 +48,17 @@ impl NoteListInteraction {
         self.active_tag = None;
     }
 
-    pub fn project_notes(&self, notes: &[Note], selected_id: Option<Uuid>) -> NoteListProjection {
+    pub fn project_notes(&self, notes: &[Note]) -> NoteListProjection {
         let query = if self.pinned_only {
             format!("is:pinned {}", self.committed_search)
         } else {
             self.committed_search.clone()
         };
-        project_note_list(notes, selected_id, &query, self.active_tag())
+        project_note_list(notes, &query, self.active_tag())
     }
 
-    pub fn list_copy(&self, notes: &[Note], selected_id: Option<Uuid>) -> ProductText {
-        let model = self.render_model(notes, selected_id);
+    pub fn list_copy(&self, notes: &[Note]) -> ProductText {
+        let model = self.render_model(notes);
         match model.display_state {
             NoteListDisplayState::EmptyCollection => ProductText {
                 title: "No notes yet.".to_string(),
@@ -82,12 +75,11 @@ impl NoteListInteraction {
         }
     }
 
-    pub fn render_model(&self, notes: &[Note], selected_id: Option<Uuid>) -> NoteListRenderModel {
-        let projection = self.project_notes(notes, selected_id);
+    pub fn render_model(&self, notes: &[Note]) -> NoteListRenderModel {
+        let projection = self.project_notes(notes);
         let total_notes = notes.len();
         NoteListRenderModel {
             display_state: self.display_state(total_notes, &projection),
-            result_status: self.result_status(total_notes, &projection),
             filtered_empty_message: self.filtered_empty_message(),
             projection,
         }
@@ -105,26 +97,6 @@ impl NoteListInteraction {
         } else {
             NoteListDisplayState::Rows
         }
-    }
-
-    pub fn result_status(
-        &self,
-        total_notes: usize,
-        projection: &NoteListProjection,
-    ) -> Option<NoteListResultStatus> {
-        if total_notes == 0 || !projection.has_active_filter {
-            return None;
-        }
-
-        let context = self.active_filter_context();
-        Some(NoteListResultStatus {
-            text: format!(
-                "{} {} {}",
-                projection.rows.len(),
-                match_noun(projection.rows.len()),
-                context
-            ),
-        })
     }
 
     pub fn filtered_empty_message(&self) -> NoteListFilteredEmptyMessage {
@@ -157,20 +129,6 @@ impl NoteListInteraction {
         NoteListFilteredEmptyMessage { title, body }
     }
 
-    fn active_filter_context(&self) -> String {
-        let context = match (self.trimmed_committed_search(), self.trimmed_active_tag()) {
-            (Some(search), Some(tag)) => format!("for search: {search} in #{tag}"),
-            (Some(search), None) => format!("for search: {search}"),
-            (None, Some(tag)) => format!("in #{tag}"),
-            (None, None) => "shown".to_string(),
-        };
-        if self.pinned_only {
-            format!("{context} among pinned notes")
-        } else {
-            context
-        }
-    }
-
     fn trimmed_committed_search(&self) -> Option<&str> {
         let search = self.committed_search.trim();
         (!search.is_empty()).then_some(search)
@@ -192,11 +150,6 @@ pub enum NoteListDisplayState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NoteListResultStatus {
-    pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteListFilteredEmptyMessage {
     pub title: String,
     pub body: &'static str,
@@ -206,12 +159,7 @@ pub struct NoteListFilteredEmptyMessage {
 pub struct NoteListRenderModel {
     pub projection: NoteListProjection,
     pub display_state: NoteListDisplayState,
-    pub result_status: Option<NoteListResultStatus>,
     pub filtered_empty_message: NoteListFilteredEmptyMessage,
-}
-
-fn match_noun(count: usize) -> &'static str {
-    if count == 1 { "match" } else { "matches" }
 }
 
 #[cfg(test)]
@@ -220,8 +168,6 @@ mod tests {
 
     #[test]
     fn pinned_filter_composes_with_committed_search_and_tag_without_changing_input() {
-        use crate::note_discovery::SelectedNoteVisibility;
-
         let mut matching = Note::new("Release plan".into(), "Draft".into());
         matching.tags = vec!["Work".into()];
         matching.is_pinned = true;
@@ -243,33 +189,24 @@ mod tests {
         interaction.select_tag("Work".into());
         interaction.set_pinned_only(true);
 
-        let pinned = interaction.project_notes(&notes, Some(selected_id));
+        let pinned = interaction.project_notes(&notes);
         assert_eq!(
             pinned.rows.iter().map(|row| row.id).collect::<Vec<_>>(),
             vec![matching_id]
         );
-        assert_eq!(
-            pinned.selected_note_visibility,
-            SelectedNoteVisibility::HiddenByFilter
-        );
         assert!(pinned.has_active_filter);
         assert_eq!(interaction.search_input(), "still typing");
-        assert_eq!(interaction.committed_search(), "title:release");
         assert_eq!(interaction.active_tag(), Some("Work"));
 
         interaction.set_pinned_only(false);
-        let all = interaction.project_notes(&notes, Some(selected_id));
+        let all = interaction.project_notes(&notes);
         assert_eq!(
             all.rows.iter().map(|row| row.id).collect::<Vec<_>>(),
             vec![matching_id, selected_id]
         );
-        assert_eq!(
-            all.selected_note_visibility,
-            SelectedNoteVisibility::Visible
-        );
         interaction.set_pinned_only(true);
         interaction.commit_search();
-        let empty = interaction.render_model(&notes, Some(selected_id));
+        let empty = interaction.render_model(&notes);
         assert_eq!(empty.display_state, NoteListDisplayState::FilteredEmpty);
         assert!(
             empty
@@ -290,11 +227,11 @@ mod tests {
         let mut interaction = NoteListInteraction::default();
 
         interaction.edit_search("draft".to_string());
-        let before_commit = interaction.project_notes(&notes, None);
+        let before_commit = interaction.project_notes(&notes);
         assert_eq!(before_commit.rows.len(), 2);
 
         interaction.commit_search();
-        let after_commit = interaction.project_notes(&notes, None);
+        let after_commit = interaction.project_notes(&notes);
         assert_eq!(
             after_commit
                 .rows
@@ -305,7 +242,7 @@ mod tests {
         );
 
         interaction.select_tag("Personal".to_string());
-        let filtered_empty = interaction.project_notes(&notes, None);
+        let filtered_empty = interaction.project_notes(&notes);
         assert_eq!(filtered_empty.rows.len(), 0);
         assert_eq!(
             interaction.display_state(notes.len(), &filtered_empty),
@@ -313,10 +250,10 @@ mod tests {
         );
 
         interaction.clear_tag();
-        let tag_cleared = interaction.project_notes(&notes, None);
+        let tag_cleared = interaction.project_notes(&notes);
         assert_eq!(tag_cleared.rows.len(), 1);
 
-        let empty_collection = interaction.project_notes(&[], None);
+        let empty_collection = interaction.project_notes(&[]);
         assert_eq!(
             interaction.display_state(0, &empty_collection),
             NoteListDisplayState::EmptyCollection
@@ -324,35 +261,11 @@ mod tests {
     }
 
     #[test]
-    fn active_search_and_tag_filters_explain_visible_results_and_filtered_empty_state() {
-        let mut launch = Note::new("Launch Plan".to_string(), "Ship the release".to_string());
-        launch.tags = vec!["Work".to_string()];
-        let mut groceries = Note::new("Groceries".to_string(), "Buy apples".to_string());
-        groceries.tags = vec!["Personal".to_string()];
-        let notes = vec![launch, groceries];
-
+    fn active_search_and_tag_filters_explain_filtered_empty_state() {
         let mut interaction = NoteListInteraction::default();
-        let unfiltered = interaction.project_notes(&notes, None);
-        assert_eq!(interaction.result_status(notes.len(), &unfiltered), None);
-
         interaction.edit_search("launch".to_string());
         interaction.commit_search();
-        let search_projection = interaction.project_notes(&notes, None);
-        assert_eq!(
-            interaction.result_status(notes.len(), &search_projection),
-            Some(NoteListResultStatus {
-                text: "1 match for search: launch".to_string(),
-            })
-        );
-
         interaction.select_tag("Personal".to_string());
-        let filtered_empty = interaction.project_notes(&notes, None);
-        assert_eq!(
-            interaction.result_status(notes.len(), &filtered_empty),
-            Some(NoteListResultStatus {
-                text: "0 matches for search: launch in #Personal".to_string(),
-            })
-        );
         assert_eq!(
             interaction.filtered_empty_message(),
             NoteListFilteredEmptyMessage {
@@ -361,8 +274,7 @@ mod tests {
             }
         );
 
-        let empty_collection = interaction.project_notes(&[], None);
-        assert_eq!(interaction.result_status(0, &empty_collection), None);
+        let empty_collection = interaction.project_notes(&[]);
         assert_eq!(
             interaction.display_state(0, &empty_collection),
             NoteListDisplayState::EmptyCollection
@@ -370,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn render_model_returns_rows_status_display_state_and_empty_copy_together() {
+    fn render_model_returns_rows_display_state_and_empty_copy_together() {
         let mut launch = Note::new("Launch Plan".to_string(), "Ship the release".to_string());
         launch.tags = vec!["Work".to_string()];
         let mut personal = Note::new("Personal".to_string(), "Call home".to_string());
@@ -382,16 +294,10 @@ mod tests {
         interaction.commit_search();
         interaction.select_tag("Personal".to_string());
 
-        let model = interaction.render_model(&notes, None);
+        let model = interaction.render_model(&notes);
 
         assert!(model.projection.rows.is_empty());
         assert_eq!(model.display_state, NoteListDisplayState::FilteredEmpty);
-        assert_eq!(
-            model.result_status,
-            Some(NoteListResultStatus {
-                text: "0 matches for search: launch in #Personal".to_string(),
-            })
-        );
         assert_eq!(
             model.filtered_empty_message,
             NoteListFilteredEmptyMessage {

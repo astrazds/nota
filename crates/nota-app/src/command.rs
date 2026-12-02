@@ -33,7 +33,6 @@ pub enum Command {
     SetTheme {
         theme: ThemePreference,
     },
-    ToggleTheme,
     ToggleNavigation,
     SelectNote {
         id: Uuid,

@@ -255,24 +255,6 @@ impl AppModel {
         self.touch(false)
     }
 
-    pub fn toggle_theme(&mut self) -> ThemePreference {
-        self.theme = match self.theme {
-            ThemePreference::Dark => ThemePreference::Light,
-            ThemePreference::Light | ThemePreference::System => ThemePreference::Dark,
-        };
-        self.theme
-    }
-
-    pub fn notify_success(&mut self, message: impl Into<String>) -> bool {
-        self.set_notification(message, NotificationTone::Success);
-        self.touch(false)
-    }
-
-    pub fn notify_failure(&mut self, message: impl Into<String>) -> bool {
-        self.set_notification(message, NotificationTone::Error);
-        self.touch(false)
-    }
-
     pub fn dismiss_notification(&mut self, generation: u64) -> bool {
         if generation == self.notification_generation {
             self.notification = None;
@@ -402,8 +384,7 @@ impl AppModel {
     }
 
     pub fn note_list_render_model(&self) -> NoteListRenderModel {
-        self.note_list
-            .render_model(self.workspace.notes(), self.workspace.selected_id())
+        self.note_list.render_model(self.workspace.notes())
     }
 
     pub fn replace_loaded_collection(&mut self, collection: CollectionEnvelope) {
@@ -632,17 +613,6 @@ mod tests {
     }
 
     #[test]
-    fn theme_changes_do_not_create_a_collection_revision() {
-        let mut app = AppModel::new(CollectionEnvelope::empty(), ThemePreference::System, None);
-
-        app.toggle_theme();
-
-        assert_eq!(app.theme, ThemePreference::Dark);
-        assert_eq!(app.revision(), 0);
-        assert_eq!(app.save_status, SaveStatus::Saved);
-    }
-
-    #[test]
     fn transition_restore_is_exact_on_first_run_and_rejected_after_native_data_exists() {
         let imported = nota_core::Note::new("From web".to_string(), "Exact state".to_string());
         let json = export_desktop_transition(
@@ -797,7 +767,7 @@ mod tests {
     #[test]
     fn global_notifications_can_be_dismissed_without_mutating_notes() {
         let mut app = AppModel::new(CollectionEnvelope::empty(), ThemePreference::Light, None);
-        app.notify_success("Backup exported".to_string());
+        app.backup_exported(Utc::now());
         assert!(app.notification.is_some());
         let generation = app.notification_generation();
         app.dismiss_notification(generation);
@@ -863,7 +833,6 @@ mod tests {
         app.commit_search();
         let model = app.note_list_render_model();
         assert_eq!(model.display_state, NoteListDisplayState::FilteredEmpty);
-        assert!(model.result_status.is_some());
         assert!(
             model
                 .filtered_empty_message
@@ -901,7 +870,6 @@ mod tests {
         app.edit_search("unique".to_string());
         app.commit_search();
         let snippet = &app.note_list_render_model().projection.rows[0];
-        assert!(snippet.uses_match_snippet);
         assert!(!snippet.preview.starts_with("Match:"));
     }
 

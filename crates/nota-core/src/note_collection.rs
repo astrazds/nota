@@ -1,7 +1,5 @@
 use crate::model::Note;
-use crate::tag_rules::{
-    TagCleanupPlan, apply_tag_cleanup_plan, normalize_tags_for_update, remove_tag,
-};
+use crate::tag_rules::{TagCleanupPlan, apply_tag_cleanup_plan, normalize_tags_for_update};
 use chrono::Utc;
 use uuid::Uuid;
 
@@ -46,14 +44,6 @@ impl NoteCollection {
         note.tags = tags;
         note.last_modified = Utc::now();
         true
-    }
-
-    pub fn remove_tag(notes: &mut [Note], id: Uuid, tag: &str) -> bool {
-        let Some(note) = notes.iter().find(|note| note.id == id) else {
-            return false;
-        };
-        let tags = remove_tag(&note.tags, tag);
-        Self::update_tags(notes, id, tags)
     }
 
     pub fn apply_tag_cleanup(notes: &mut [Note], plan: &TagCleanupPlan) -> bool {
@@ -181,24 +171,6 @@ mod tests {
         ));
         assert_eq!(notes[0].tags, vec!["Work".to_string(), "Rust".to_string()]);
         assert!(notes[0].last_modified > original_modified);
-    }
-
-    #[test]
-    fn removing_an_individual_tag_updates_through_the_collection_path() {
-        let mut note = Note::new("Note".to_string(), "Content".to_string());
-        note.tags = vec!["Work".to_string(), "Rust".to_string()];
-        let id = note.id;
-        let original_modified = note.last_modified - chrono::Duration::seconds(30);
-        note.last_modified = original_modified;
-        let mut notes = vec![note];
-
-        assert!(NoteCollection::remove_tag(&mut notes, id, "work"));
-        assert_eq!(notes[0].tags, vec!["Rust".to_string()]);
-        assert!(notes[0].last_modified > original_modified);
-
-        let modified_after_remove = notes[0].last_modified;
-        assert!(!NoteCollection::remove_tag(&mut notes, id, "missing"));
-        assert_eq!(notes[0].last_modified, modified_after_remove);
     }
 
     #[test]

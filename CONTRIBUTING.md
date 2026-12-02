@@ -65,7 +65,7 @@ mise exec -- cargo run -p nota-gui --locked -- --data-dir "$notaProfile"
 
 Use synthetic Notes. Keep the profile until you have compared its
 `collection.json` after a restart. The
-[verification procedure](.agents/skills/verify-nota/SKILL.md) describes a
+[verification procedure](.claude/skills/verify/SKILL.md) describes a
 full live run.
 
 ## Verify a change
@@ -75,7 +75,7 @@ mise run verify
 mise run doc
 ```
 
-`verify` runs the format check, `cargo check`, Clippy with `-D warnings`, and
+`verify` runs the format check, Clippy with `-D warnings`, and
 every workspace test. It is the same on Windows, Linux, and macOS, and it is
 what [CI](.github/workflows/ci.yml) runs on all three.
 
@@ -128,7 +128,7 @@ legacy format compatibility. Keep Notes local. Do not add telemetry, cloud
 sync, remote Note storage, or analytics.
 
 Keep `dist/`, `target/`, local agent settings, and editor state out of
-commits. The tracked `.agents/skills/verify-nota/` procedure is maintained
+commits. The tracked `.claude/skills/verify/` procedure is maintained
 repository documentation. Preserve the font and icon licenses when you change
 bundled assets.
 

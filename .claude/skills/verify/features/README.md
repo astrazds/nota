@@ -1,7 +1,7 @@
 # Nota verification map
 
 Read this index before you verify a feature. Use the two layers in
-[verify-nota](../SKILL.md): the headless tests first, then a live run for what
+[verify](../SKILL.md): the headless tests first, then a live run for what
 they cannot see.
 
 ## Conventions

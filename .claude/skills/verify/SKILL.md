@@ -56,7 +56,7 @@ On Windows, in PowerShell:
 ```powershell
 $notaProfile = Join-Path ([System.IO.Path]::GetTempPath()) ('nota-verify-' + [guid]::NewGuid())
 New-Item -ItemType Directory $notaProfile | Out-Null
-$nota = Start-Process .\target\debug\nota.exe -ArgumentList '--data-dir', $notaProfile -PassThru
+$nota = Start-Process .\target\debug\nota.exe -ArgumentList '--data-dir', "`"$notaProfile`"" -PassThru
 ```
 
 If `CARGO_TARGET_DIR` is set, use the binary under that directory.
@@ -95,7 +95,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w close -ProcessId <pid
   reuse a profile, and `-Exe` for a build that is not `target\debug\nota.exe`.
 - `shot` saves a DPI-aware capture. Read the PNG, and take `-X` and `-Y` for
   `click` from its pixels.
-- `close` closes the window through its title bar and prints the exit code.
+- `close` closes the window through its title bar. It prints whether the
+  process exited and, if it did, the exit code.
 - Every action except `start` refuses a process that is not named `nota`.
 
 The helper posts window messages, so it cannot hold a modifier key. It cannot

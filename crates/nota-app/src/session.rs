@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -99,9 +99,12 @@ impl Session {
             .truncate(false)
             .open(store.data_dir().join("profile.lock"))
             .map_err(|e| SessionError::new("storage", e))?;
-        profile_lock
-            .try_lock()
-            .map_err(|e| SessionError::new("profile_in_use", e))?;
+        profile_lock.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => {
+                SessionError::new("profile_in_use", "Nota is already open with this notebook.")
+            }
+            TryLockError::Error(error) => SessionError::new("profile_in_use", error),
+        })?;
         let (app, recovery, preferences) = load_profile(&store)?;
         let (sender, completions) = mpsc::channel();
         let worker = PersistenceWorker::start(store.clone(), move |result| {

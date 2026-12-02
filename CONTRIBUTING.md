@@ -47,7 +47,7 @@ mise exec -- cargo test -p nota-app --locked
 
 ## Use an isolated profile
 
-`--data-dir` takes an absolute path and keeps a run away from your own Notes.
+`--data-dir` takes a folder path and keeps a run away from your own Notes.
 
 On Linux or macOS:
 

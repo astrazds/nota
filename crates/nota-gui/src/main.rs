@@ -1,37 +1,53 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use std::cell::Cell;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 
-use gpui_kit::AppContext;
 use nota_app::session::SessionOptions;
-use nota_gui::{Icons, Shell, open_session, window_options};
+use nota_gui::{Icons, open_session};
 
 /// What the command line asks for.
+#[derive(Debug, PartialEq)]
 enum Launch {
     Version,
     Open { data_directory: Option<PathBuf> },
 }
 
-fn launch() -> Result<Launch, String> {
-    let mut args = std::env::args_os().skip(1);
+fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
+    let mut args = args.into_iter();
     let mut data_directory = None;
     while let Some(arg) = args.next() {
         if arg == "--version" {
             return Ok(Launch::Version);
         } else if arg == "--data-dir" {
-            let path = args.next().ok_or("--data-dir needs a path")?;
-            data_directory = Some(PathBuf::from(path));
+            let path = args
+                .next()
+                .filter(|path| !path.is_empty())
+                .ok_or("Give --data-dir the folder that holds the notebook.")?;
+            let path = std::path::absolute(&path).map_err(|error| {
+                format!(
+                    "Nota could not find the folder {}. {error}",
+                    path.to_string_lossy()
+                )
+            })?;
+            data_directory = Some(path);
         } else {
-            return Err(format!("unknown argument {}", arg.to_string_lossy()));
+            return Err(format!(
+                "Nota does not recognise the argument {}.",
+                arg.to_string_lossy()
+            ));
         }
     }
     Ok(Launch::Open { data_directory })
 }
 
 fn main() -> ExitCode {
-    let opened = launch().and_then(|launch| match launch {
+    let opened = parse(std::env::args_os().skip(1)).and_then(|launch| match launch {
         Launch::Version => {
+            // `xtask package` reads this line from a pipe, which a build with no console still has.
             println!("nota {}", env!("CARGO_PKG_VERSION"));
             std::process::exit(0);
         }
@@ -39,24 +55,57 @@ fn main() -> ExitCode {
             open_session(SessionOptions { data_directory }).map_err(|error| error.message)
         }
     });
-    let (session, saved) = match opened {
-        Ok(opened) => opened,
-        Err(message) => {
-            eprintln!("nota: {message}");
-            return ExitCode::FAILURE;
-        }
-    };
-    gpui_kit::application().with_assets(Icons).run(move |cx| {
-        // Nota installs no HTTP client. Preview therefore cannot fetch a remote image.
-        nota_gui::init(cx);
-        let options = window_options(session.preferences(), cx);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Shell::new(session, saved, window, cx))
-        });
-        if opened.is_err() {
-            cx.quit();
-        }
-    });
-    ExitCode::SUCCESS
+    let main_window = Rc::new(Cell::new(false));
+    let opened_main = main_window.clone();
+    gpui_kit::application()
+        .with_assets(Icons)
+        .run(move |cx| opened_main.set(nota_gui::open(opened, cx)));
+    if main_window.get() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(args: &[&str]) -> Result<Launch, String> {
+        parse(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn a_relative_data_directory_resolves_against_the_working_directory() {
+        let expected = std::env::current_dir().unwrap().join("profile");
+        assert_eq!(
+            parsed(&["--data-dir", "profile"]),
+            Ok(Launch::Open {
+                data_directory: Some(expected)
+            })
+        );
+    }
+
+    #[test]
+    fn version_wins_and_no_arguments_open_the_default_profile() {
+        assert_eq!(parsed(&["--version"]), Ok(Launch::Version));
+        assert_eq!(
+            parsed(&[]),
+            Ok(Launch::Open {
+                data_directory: None
+            })
+        );
+    }
+
+    #[test]
+    fn a_bad_command_line_says_what_is_wrong() {
+        assert_eq!(
+            parsed(&["--data-dir"]),
+            Err("Give --data-dir the folder that holds the notebook.".to_string())
+        );
+        assert_eq!(
+            parsed(&["--colour"]),
+            Err("Nota does not recognise the argument --colour.".to_string())
+        );
+    }
 }

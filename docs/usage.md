@@ -125,7 +125,7 @@ To try a restore without changing your notebook, start Nota on a separate
 empty profile:
 
 ```sh
-nota --data-dir /absolute/path/to/an/empty/folder
+nota --data-dir path/to/an/empty/folder
 ```
 
 ## Restore a browser-era collection
@@ -163,8 +163,10 @@ Nota stores its data in one directory:
 | Linux | `$XDG_DATA_HOME/net.astrazds.Nota`, or `~/.local/share/net.astrazds.Nota` when `XDG_DATA_HOME` is unset |
 | macOS | `~/Library/Application Support/net.astrazds.Nota` |
 
-`--data-dir` with an absolute path selects a different directory. **About
-Nota** in the **Notes** drawer footer shows the directory in use.
+`--data-dir` with a path selects a different directory. A relative path
+starts from the folder Nota runs in. **About Nota** in the **Notes** drawer
+footer shows the directory in use. When Nota cannot open, for example because
+it is already open with the same notebook, a window says why.
 
 Nota moves a predecessor `net.astrazds.Noter` or `noter` directory to the
 current name only when the current directory is absent. A failed move is

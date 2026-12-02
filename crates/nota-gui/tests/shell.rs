@@ -1042,3 +1042,36 @@ fn a_stored_window_size_that_is_too_small_is_raised(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(viewport, size(px(360.), px(400.)));
 }
+
+#[gpui_kit::test]
+fn a_launch_error_shows_in_a_window_until_close(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let options = || SessionOptions {
+        data_directory: Some(profile.path().to_path_buf()),
+    };
+    let _running = nota_gui::open_session(options()).unwrap();
+    let second = nota_gui::open_session(options()).map_err(|error| error.message);
+    cx.update(|cx| nota_gui::open(second, cx));
+
+    let windows = cx.windows();
+    assert_eq!(windows.len(), 1, "a window opens for the error");
+    cx.update_window(windows[0], |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let shown: Vec<String> = texts(window)
+            .iter()
+            .map(|text| text.text().to_string())
+            .collect();
+        assert!(
+            shown.contains(&"Nota could not open".to_string()),
+            "{shown:?}"
+        );
+        assert!(
+            shown.contains(&"Nota is already open with this notebook.".to_string()),
+            "{shown:?}"
+        );
+        window.click("launch-error-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty(), "Close closes the window");
+}

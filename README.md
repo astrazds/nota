@@ -97,7 +97,7 @@ filtering, saving, backup confirmation, and recovery.
 | Linux | `$XDG_DATA_HOME/net.astrazds.Nota`, normally `~/.local/share/net.astrazds.Nota` |
 | macOS | `~/Library/Application Support/net.astrazds.Nota` |
 
-`nota --data-dir <absolute path>` opens a separate notebook. Nota does not
+`nota --data-dir <path>` opens a separate notebook. Nota does not
 encrypt its collection or backup files.
 
 A notes-only backup merges into an existing collection. A complete backup

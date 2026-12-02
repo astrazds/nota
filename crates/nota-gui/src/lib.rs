@@ -1,9 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod launch_error;
 mod shell;
 mod theme;
 
-use gpui_kit::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui_kit::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use nota_app::session::Session;
 use nota_app::storage::Preferences;
 
 pub use shell::{Shell, open_session};
@@ -34,4 +37,30 @@ pub fn window_options(preferences: &Preferences, cx: &App) -> WindowOptions {
 pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
     theme::register_fonts(cx).expect("the bundled fonts are valid");
+}
+
+/// Opens the main window, or a window that says why Nota could not open. Returns
+/// whether the main window opened. Nota quits when its last window closes.
+pub fn open(opened: Result<(Session, UnboundedReceiver<()>), String>, cx: &mut App) -> bool {
+    // Nota installs no HTTP client. Preview therefore cannot fetch a remote image.
+    init(cx);
+    cx.on_window_closed(|cx, _| cx.quit()).detach();
+    let failure = match opened {
+        Ok((session, saved)) => {
+            let options = window_options(session.preferences(), cx);
+            let opened = gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| Shell::new(session, saved, window, cx))
+            });
+            match opened {
+                Ok(_) => return true,
+                Err(error) => format!("Nota could not open its window. {error}"),
+            }
+        }
+        Err(message) => message,
+    };
+    if let Err(error) = launch_error::open(failure.clone(), cx) {
+        eprintln!("nota: {failure} ({error})");
+        cx.quit();
+    }
+    false
 }

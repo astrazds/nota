@@ -1,0 +1,55 @@
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::*;
+use gpui_kit::*;
+
+/// Says why Nota could not open. The Windows release build has no console, so this
+/// window is the only place a launch error can reach the user.
+pub struct LaunchError {
+    message: SharedString,
+}
+
+impl Render for LaunchError {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .v_flex()
+            .gap_3()
+            .p_4()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(Label::new("Nota could not open").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new(self.message.clone()))
+            .child(
+                div().h_flex().justify_end().child(
+                    Button::new("launch-error-close")
+                        .label("Close")
+                        .primary()
+                        .on_click(|_, window, _| window.remove_window()),
+                ),
+            )
+    }
+}
+
+pub fn open(message: String, cx: &mut App) -> Result<AnyWindowHandle> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(420.), px(200.)),
+            cx,
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Nota".into()),
+            ..Default::default()
+        }),
+        app_id: Some(nota_app::APPLICATION_ID.into()),
+        ..Default::default()
+    };
+    let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
+        crate::theme::apply(window.appearance().into(), window, cx);
+        cx.new(|_| LaunchError {
+            message: message.into(),
+        })
+    })?;
+    Ok(window)
+}

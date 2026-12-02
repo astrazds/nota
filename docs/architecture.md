@@ -180,13 +180,16 @@ Notes.
 `Session` holds an exclusive OS file lock on `profile.lock` for its lifetime.
 The lock file can remain after exit. Its presence alone does not mean that a
 session is running. The OS lock controls access. A second launch on the same
-profile fails with `profile_in_use` and exits.
+profile fails with `profile_in_use`. The binary shows any error raised before
+the main window opens in a small window, because the Windows release build
+has no console.
 
 `NativeStore::discover` chooses the profile directory:
 `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS, and
 `XDG_DATA_HOME` or `~/.local/share` elsewhere, each with
 `net.astrazds.Nota` appended. It moves a predecessor directory there when the
-current one is absent. `--data-dir` with an absolute path bypasses discovery.
+current one is absent. `--data-dir` bypasses discovery. The binary makes a
+relative path absolute before it opens the `Session`.
 
 `nota_core::exchange` sniffs a picked file. A flat collection always merges
 through `NoteWorkspace`, including identities currently in Recently Deleted.

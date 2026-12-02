@@ -5,7 +5,9 @@ use std::sync::mpsc::{self, Receiver};
 use chrono::Utc;
 use nota_core::backup::{BackupHealthRecord, backup_file_name};
 use nota_core::exchange::{ExchangeError, ImportDestination, export_notebook, stage_import};
-use nota_core::markdown_editing::{ByteSelection, apply_markdown_command};
+use nota_core::markdown_editing::{
+    ByteSelection, FormattingResult, MarkdownCommand, apply_markdown_command,
+};
 use nota_core::tag_rules::collect_note_tags;
 use nota_core::transition::ThemePreference;
 use uuid::Uuid;
@@ -16,7 +18,7 @@ use nota_core::product::{
 };
 
 use crate::app::{AppModel, AppliedImport};
-use crate::command::{Command, Effect};
+use crate::command::Command;
 use crate::frame::{DeletedRow, Frame, FrameNotification, FrameRecovery, FrameRow};
 use crate::persistence::PersistenceWorker;
 use crate::storage::{
@@ -198,7 +200,7 @@ impl Session {
     }
 
     /// Applies one session command.
-    pub fn apply(&mut self, command: Command) -> Result<Effect, SessionError> {
+    pub fn apply(&mut self, command: Command) -> Result<(), SessionError> {
         self.poll();
         if self.recovery.is_some() && !allowed_during_recovery(&command) {
             return Err(SessionError::new(
@@ -207,11 +209,25 @@ impl Session {
             ));
         }
         let revision = self.app.revision();
-        let effect = self.dispatch(command)?;
+        self.dispatch(command)?;
         if self.app.revision() != revision {
             self.schedule_save()?;
         }
-        Ok(effect)
+        Ok(())
+    }
+
+    /// Formats one selection. `start` and `end` are UTF-8 byte offsets into `content`.
+    pub fn format(
+        &mut self,
+        content: &str,
+        start: usize,
+        end: usize,
+        kind: MarkdownCommand,
+    ) -> Result<FormattingResult, SessionError> {
+        self.poll();
+        let selection = ByteSelection::new(content, start, end)
+            .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
+        Ok(apply_markdown_command(content, selection, kind))
     }
 
     pub fn take_focus_title(&mut self) -> bool {
@@ -226,13 +242,12 @@ impl Session {
             .collect()
     }
 
-    fn dispatch(&mut self, command: Command) -> Result<Effect, SessionError> {
+    fn dispatch(&mut self, command: Command) -> Result<(), SessionError> {
         match command {
             Command::Snapshot => {}
             Command::NewNote => {
                 self.app.quick_capture();
             }
-            Command::Flush => self.flush()?,
             Command::Resize { width_px } => {
                 self.app.resize(width_px);
             }
@@ -368,18 +383,6 @@ impl Session {
             Command::StartEmpty => {
                 resolve_recovery(&mut self.app, &self.store, &mut self.recovery, true)?;
             }
-            Command::Format {
-                content,
-                start,
-                end,
-                kind,
-            } => {
-                let selection = ByteSelection::new(&content, start, end)
-                    .ok_or_else(|| SessionError::new("invalid_selection", "Invalid selection"))?;
-                return Ok(Effect::Edit(apply_markdown_command(
-                    &content, selection, kind,
-                )));
-            }
             Command::ApplyTagCleanup => {
                 self.app.apply_tag_cleanup();
             }
@@ -396,7 +399,7 @@ impl Session {
                 self.app.dismiss_notification(generation);
             }
         }
-        Ok(Effect::Frame(Box::new(self.frame())))
+        Ok(())
     }
 
     fn store_theme(&mut self, theme: ThemePreference) -> Result<(), SessionError> {
@@ -605,13 +608,11 @@ fn allowed_during_recovery(command: &Command) -> bool {
     matches!(
         command,
         Command::Snapshot
-            | Command::Flush
             | Command::RestorePrevious
             | Command::StartEmpty
             | Command::ImportNotebook { .. }
             | Command::AcceptConfirm
             | Command::DismissConfirm
-            | Command::Format { .. }
             | Command::Resize { .. }
             | Command::DismissNotification { .. }
     )

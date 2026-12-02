@@ -5,7 +5,7 @@ use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use nota_app::command::{Command, Effect};
+use nota_app::command::Command;
 use nota_app::session::{Session, SessionError, SessionOptions};
 use nota_app::{Frame, MarkdownCommand, ThemePreference};
 use uuid::Uuid;
@@ -135,34 +135,26 @@ impl Shell {
     }
 
     fn dispatch(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        self.apply(command, window, cx);
-    }
-
-    fn apply(
-        &mut self,
-        command: Command,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<Effect> {
         let applied = self.session.apply(command);
-        self.error = applied
-            .as_ref()
-            .err()
-            .map(|error| error.message.clone().into());
+        self.error = applied.err().map(|error| error.message.clone().into());
         self.painted(window, cx);
-        applied.ok()
     }
 
     /// Formats the body selection as one undo step and keeps the caret in the editor.
     fn format(&mut self, kind: MarkdownCommand, window: &mut Window, cx: &mut Context<Self>) {
         let selection = self.body.read(cx).selected_range();
-        let command = Command::Format {
-            content: self.body.read(cx).value().to_string(),
-            start: selection.start,
-            end: selection.end,
+        let formatted = self.session.format(
+            &self.body.read(cx).value(),
+            selection.start,
+            selection.end,
             kind,
-        };
-        let Some(Effect::Edit(edit)) = self.apply(command, window, cx) else {
+        );
+        self.error = formatted
+            .as_ref()
+            .err()
+            .map(|error| error.message.clone().into());
+        self.painted(window, cx);
+        let Ok(edit) = formatted else {
             return;
         };
         // `set_value` would clear the undo history, so only the edited range is replaced.

@@ -54,9 +54,10 @@ the profile lock, and `PersistenceWorker`. `Command` in
 `crates/nota-app/src/command.rs` is the only command inventory. It is a plain
 Rust enum.
 
-The shell contract has two calls:
+The shell contract has two calls, plus `Session::format` for a Formatting Tool
+edit that changes no state:
 
-- `Session::apply(Command) -> Result<Effect, SessionError>` changes state.
+- `Session::apply(Command) -> Result<(), SessionError>` changes state.
 - `Session::frame() -> Frame` returns everything the shell paints.
 
 `Shell` in `crates/nota-gui/src/shell.rs` is the root view. `Shell::dispatch`

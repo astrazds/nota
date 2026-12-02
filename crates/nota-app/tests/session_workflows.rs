@@ -1,5 +1,5 @@
 use nota_app::app::{NotificationTone, SaveStatus};
-use nota_app::command::{Command, Effect};
+use nota_app::command::Command;
 use nota_app::frame::Frame;
 use nota_app::session::{Session, SessionOptions};
 use nota_app::storage::{CollectionEnvelope, NativeStore};
@@ -143,7 +143,7 @@ fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
             .code,
         "stale_edit"
     );
-    command(&mut session, Command::Flush);
+    session.flush().unwrap();
     drop(session);
     let mut reopened = open(temp.path());
     let selected = command(&mut reopened, Command::SelectNote { id: first });
@@ -156,24 +156,15 @@ fn edits_follow_the_note_identity_and_reopen_with_unicode_and_tags() {
 fn formatting_uses_byte_offsets_and_rejects_a_split_character() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
-    let format = |start, end, content: &str, kind| Command::Format {
-        content: content.into(),
-        start,
-        end,
-        kind,
-    };
-    let Effect::Edit(result) = session
-        .apply(format(1, 10, "a😀é中z", MarkdownCommand::Bold))
-        .unwrap()
-    else {
-        panic!("format returns an edit");
-    };
+    let result = session
+        .format("a😀é中z", 1, 10, MarkdownCommand::Bold)
+        .unwrap();
     assert_eq!(result.replaced, 1..10);
     assert_eq!(result.replacement, "**😀é中**");
     assert_eq!(result.selection, 14..14);
     assert_eq!(
         session
-            .apply(format(1, 2, "😀", MarkdownCommand::Italic))
+            .format("😀", 1, 2, MarkdownCommand::Italic)
             .unwrap_err()
             .code,
         "invalid_selection"

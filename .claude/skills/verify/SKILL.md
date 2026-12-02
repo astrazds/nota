@@ -77,9 +77,34 @@ the profile before launch. To start in a theme, write `preferences.json`:
 
 ## Drive
 
-Drive the window with the desktop driver you have: computer use, an
-accessibility driver, or a person at the keyboard. This repository ships no
-driver script.
+On Windows, use the helper in this folder. It starts Nota on a new temporary
+profile, captures only that window, and posts clicks and text to that window
+only. The window does not need focus, and no input can reach another
+application. Run it with Windows PowerShell from the repository root:
+
+```powershell
+$w = '.claudeskillserify
+ota-window.ps1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w start
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w shot -ProcessId <pid> -Out <png>
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w click -ProcessId <pid> -X <x> -Y <y>
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w type -ProcessId <pid> -Text 'verify'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w close -ProcessId <pid>
+```
+
+- `start` prints the process ID and the profile directory. Pass `-DataDir` to
+  reuse a profile, and `-Exe` for a build that is not `targetdebug
+ota.exe`.
+- `shot` saves a DPI-aware capture. Read the PNG, and take `-X` and `-Y` for
+  `click` from its pixels.
+- `close` closes the window through its title bar and prints the exit code.
+
+The helper posts window messages, so it cannot hold a modifier key. It cannot
+drive `Ctrl+N`, `Ctrl+Z`, a drag, a real file dialog, or an input method.
+Verify a shortcut with its headless test and say that the live run skipped it.
+
+On Linux and macOS this repository ships no helper. Drive the window with
+computer use, an accessibility driver, or a person at the keyboard.
 
 - Take a fresh screenshot before each pointer action, and take coordinates
   from that screenshot.

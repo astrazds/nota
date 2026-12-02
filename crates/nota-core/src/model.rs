@@ -48,7 +48,11 @@ impl Note {
     }
 
     pub fn preview(&self) -> String {
-        let preview = self.content.lines().next().unwrap_or("No additional text");
+        let preview = self
+            .content
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("No additional text");
         if preview.chars().count() > 50 {
             let truncated: String = preview.chars().take(47).collect();
             format!("{truncated}...")
@@ -280,6 +284,15 @@ mod tests {
         note.content = "あ".repeat(51);
         assert!(note.preview().ends_with("..."));
         assert_eq!(note.preview().chars().count(), 50);
+    }
+
+    #[test]
+    fn preview_skips_leading_blank_lines() {
+        let mut note = Note::new(String::new(), "\n  \t\nBody".into());
+        assert_eq!(note.preview(), "Body");
+
+        note.content = "\n   \n".into();
+        assert_eq!(note.preview(), "No additional text");
     }
 
     #[test]

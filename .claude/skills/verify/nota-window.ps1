@@ -105,7 +105,8 @@ switch ($Action) {
         "typed $($Text.Length) characters"
     }
     'close' {
-        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { 'exited=True code=unknown'; return }
+        # No process proves nothing: the ID may be mistyped. Do not report an exit nobody saw.
+        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { "not-running pid=$ProcessId"; return }
         $process = Get-NotaProcess
         # Windows reports an exit code only through a handle opened before the exit.
         # Call the getter as a method: PowerShell swallows an exception from a property read.

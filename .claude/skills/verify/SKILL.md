@@ -98,9 +98,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w close -ProcessId <pid
 - `close` closes the window through its title bar. It prints `exited=True`
   with the exit code, or `exited=False` when the window is still open after
   eight seconds. `exited=True code=unknown` means Nota exited before the
-  helper could read its code. When no process has that ID it prints `not-running pid=<pid>`.
-  That line proves nothing about the close. The ID can be wrong, or Nota can
-  have exited earlier.
+  helper could read its code. When no process has that ID it prints
+  `not-running pid=<pid>`. That line proves nothing about the close. The ID
+  can be wrong, or Nota can have exited earlier.
 - Every action except `start` refuses a process that is not named `nota`.
 
 The helper posts window messages, so it cannot hold a modifier key. It cannot

@@ -15,12 +15,20 @@ Each system also needs a C toolchain:
 - **Windows:** Visual Studio Build Tools with the C++ workload and a Windows
   SDK.
 - **macOS:** the Xcode command line tools.
-- **Linux:** a C compiler, `pkg-config`, and the development packages for
-  Fontconfig, FreeType, Wayland, XCB, and xkbcommon. On Ubuntu:
+- **Linux:** a C and C++ compiler, `pkg-config`, and the development packages
+  for Fontconfig, FreeType, Wayland, XCB, and xkbcommon. On Ubuntu:
 
   ```sh
   sudo apt-get install libfontconfig-dev libfreetype-dev libwayland-dev \
     libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+  ```
+
+  On Fedora 45:
+
+  ```sh
+  sudo dnf install gcc gcc-c++ pkgconf-pkg-config fontconfig-devel \
+    freetype-devel wayland-devel libX11-devel libxcb-devel \
+    libxkbcommon-devel libxkbcommon-x11-devel
   ```
 
   Package names vary by distribution.

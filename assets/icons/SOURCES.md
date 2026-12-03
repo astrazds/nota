@@ -17,5 +17,7 @@ in the current text color.
 
 The files are `panel-left`, `plus`, `sliders-horizontal`, `pin`, `pin-off`,
 `trash`, `bold`, `italic`, `heading-2`, `list`, `link`, `strikethrough`,
-`list-checks`, and `table`. The ISC and applicable Feather MIT licenses
-are in `lucide-LICENSE.txt`. Keep the license with redistributed icons.
+`list-checks`, `table`, `window-close`, `window-minimize`, `window-maximize`,
+and `window-restore`. The title bar that Nota draws on a client-decorated
+Linux window uses the four `window-` files. The ISC and applicable Feather MIT
+licenses are in `lucide-LICENSE.txt`. Keep the license with redistributed icons.

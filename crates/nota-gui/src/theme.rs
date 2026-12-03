@@ -205,20 +205,40 @@ glyphs! {
     Table => "table",
 }
 
+macro_rules! window_icon {
+    ($file:literal) => {
+        (
+            concat!("icons/", $file, ".svg"),
+            include_bytes!(concat!("../../../assets/icons/ui/", $file, ".svg")).as_slice(),
+        )
+    };
+}
+
+/// The button icons of the title bar Nota draws on a client-decorated window. The
+/// title bar component asks for them by path, so they have no `Glyph`.
+const WINDOW_ICON_FILES: &[(&str, &[u8])] = &[
+    window_icon!("window-close"),
+    window_icon!("window-minimize"),
+    window_icon!("window-maximize"),
+    window_icon!("window-restore"),
+];
+
+fn icon_files() -> impl Iterator<Item = &'static (&'static str, &'static [u8])> {
+    GLYPH_FILES.iter().chain(WINDOW_ICON_FILES)
+}
+
 /// Serves the embedded control icons to GPUI.
 pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> gpui_kit::Result<Option<Cow<'static, [u8]>>> {
-        Ok(GLYPH_FILES
-            .iter()
+        Ok(icon_files()
             .find(|(name, _)| *name == path)
             .map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }
 
     fn list(&self, path: &str) -> gpui_kit::Result<Vec<SharedString>> {
-        Ok(GLYPH_FILES
-            .iter()
+        Ok(icon_files()
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| (*name).into())
             .collect())

@@ -1,10 +1,11 @@
 use std::path::Path;
 
 use gpui_kit::base::test_support::texts;
+use gpui_kit::component::{IconName, IconNamed as _};
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Decorations, Entity, MouseButton, Point, TestAppContext, Tiling,
-    VisualTestContext, Window, px, size,
+    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point,
+    TestAppContext, Tiling, VisualTestContext, Window, px, size,
 };
 use nota_app::EditorViewMode;
 use nota_app::app::SaveStatus;
@@ -1169,4 +1170,20 @@ fn a_launch_error_under_a_drawn_title_bar_keeps_close_inside_the_window(cx: &mut
         );
     })
     .unwrap();
+}
+
+#[test]
+fn every_title_bar_button_icon_is_bundled() {
+    for icon in [
+        IconName::WindowClose,
+        IconName::WindowMinimize,
+        IconName::WindowMaximize,
+        IconName::WindowRestore,
+    ] {
+        let path = icon.path();
+        assert!(
+            nota_gui::Icons.load(&path).unwrap().is_some(),
+            "{path} is not bundled"
+        );
+    }
 }

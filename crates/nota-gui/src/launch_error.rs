@@ -10,14 +10,13 @@ pub struct LaunchError {
 }
 
 impl Render for LaunchError {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = div()
+            .flex_1()
+            .min_h_0()
             .v_flex()
             .gap_3()
             .p_4()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
             .child(Label::new("Nota could not open").font_weight(FontWeight::SEMIBOLD))
             // A long operating-system error scrolls here, so it cannot push Close out of
             // the fixed-size window.
@@ -36,7 +35,16 @@ impl Render for LaunchError {
                         .primary()
                         .on_click(|_, window, _| window.remove_window()),
                 ),
-            )
+            );
+        div()
+            .size_full()
+            .v_flex()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .children(crate::client_title_bar(window, |_, window, _| {
+                window.remove_window()
+            }))
+            .child(body)
     }
 }
 

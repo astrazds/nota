@@ -5,7 +5,11 @@ mod shell;
 mod theme;
 
 use futures::channel::mpsc::UnboundedReceiver;
-use gpui_kit::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui_kit::component::TitleBar;
+use gpui_kit::{
+    App, AppContext, Bounds, ClickEvent, Decorations, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
+};
 use nota_app::session::Session;
 use nota_app::storage::Preferences;
 
@@ -31,6 +35,17 @@ pub fn window_options(preferences: &Preferences, cx: &App) -> WindowOptions {
         app_id: Some(nota_app::APPLICATION_ID.into()),
         ..Default::default()
     }
+}
+
+/// The title bar Nota draws where the desktop draws none, as GNOME on Wayland does.
+/// `None` where the system draws the title bar. `close` runs when its close button
+/// is clicked, in place of closing the window.
+fn client_title_bar(
+    window: &Window,
+    close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<TitleBar> {
+    matches!(window.window_decorations(), Decorations::Client { .. })
+        .then(|| TitleBar::new().on_close_window(close))
 }
 
 /// Prepares GPUI for Nota. Call once, before the first window opens.

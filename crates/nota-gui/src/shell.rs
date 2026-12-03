@@ -451,7 +451,7 @@ fn window_width(window: &Window) -> f64 {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let top_bar = div()
             .h_flex()
             .gap_2()
@@ -501,6 +501,14 @@ impl Render for Shell {
             .v_flex()
             .size_full()
             .capture_key_down(cx.listener(Self::shortcut))
+            .children(crate::client_title_bar(
+                window,
+                cx.listener(|shell, _, window, cx| {
+                    if shell.flush_before_close(window, cx) {
+                        window.remove_window();
+                    }
+                }),
+            ))
             .child(top_bar)
             .child(
                 div()

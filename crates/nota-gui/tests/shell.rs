@@ -1,10 +1,11 @@
 use std::path::Path;
 
 use gpui_kit::base::test_support::texts;
+use gpui_kit::component::{IconName, IconNamed as _};
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Entity, MouseButton, Point, TestAppContext, VisualTestContext,
-    Window, px, size,
+    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point,
+    TestAppContext, Tiling, VisualTestContext, Window, px, size,
 };
 use nota_app::EditorViewMode;
 use nota_app::app::SaveStatus;
@@ -1098,4 +1099,91 @@ fn a_long_launch_error_keeps_close_inside_the_window(cx: &mut TestAppContext) {
         );
     })
     .unwrap();
+}
+
+fn decorate_as_client(cx: &mut TestAppContext, window: AnyWindowHandle) {
+    cx.simulate_window_decorations_change(
+        window,
+        Decorations::Client {
+            tiling: Tiling::default(),
+        },
+    );
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn nota_draws_a_title_bar_only_where_the_desktop_draws_none(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, _shell) = open_shell(profile.path(), cx);
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("title-bar").is_none());
+    });
+
+    decorate_as_client(cx, window);
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        let bar = window.find("title-bar").bounds();
+        let notes = window.find("toggle-notes").bounds();
+        assert!(bar.bottom() <= notes.top(), "{bar:?} overlaps {notes:?}");
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn the_drawn_close_button_saves_the_note_before_the_window_closes(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, _shell) = open_shell(profile.path(), cx);
+    decorate_as_client(cx, window);
+    act(cx, window, |window, cx| {
+        window.click("new-note", cx);
+        window.click("note-title", cx);
+        window.input("Kept on close", cx);
+    });
+    act(cx, window, |window, cx| window.click("close", cx));
+
+    assert!(
+        cx.windows().is_empty(),
+        "the close button closes the window"
+    );
+    assert_eq!(
+        saved_notes(profile.path()),
+        [("Kept on close".to_string(), String::new())]
+    );
+}
+
+#[gpui_kit::test]
+fn a_launch_error_under_a_drawn_title_bar_keeps_close_inside_the_window(cx: &mut TestAppContext) {
+    cx.update(|cx| nota_gui::open(Err("collection.json: Is a directory".to_string()), cx));
+    let window = cx.windows()[0];
+    decorate_as_client(cx, window);
+
+    cx.update_window(window, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let viewport = window.viewport_size();
+        let bar = window.find("title-bar").bounds();
+        let close = window.find("launch-error-close").bounds();
+        assert!(bar.bottom() <= close.top(), "{bar:?} overlaps {close:?}");
+        assert!(
+            close.bottom() <= viewport.height,
+            "Close at {close:?} lies outside the {viewport:?} window"
+        );
+    })
+    .unwrap();
+}
+
+#[test]
+fn every_title_bar_button_icon_is_bundled() {
+    for icon in [
+        IconName::WindowClose,
+        IconName::WindowMinimize,
+        IconName::WindowMaximize,
+        IconName::WindowRestore,
+    ] {
+        let path = icon.path();
+        assert!(
+            nota_gui::Icons.load(&path).unwrap().is_some(),
+            "{path} is not bundled"
+        );
+    }
 }

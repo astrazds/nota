@@ -16,11 +16,12 @@ use std::process::{Command, ExitCode};
 type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
 /// Third-party licenses that ship with every package.
-const LICENSES: [&str; 4] = [
+const LICENSES: [&str; 5] = [
     "assets/fonts/Gelasio-OFL.txt",
     "assets/fonts/SourceSans3-LICENSE.md",
     "assets/fonts/SourceCodePro-LICENSE.md",
     "assets/icons/lucide-LICENSE.txt",
+    "assets/icons/gpui-kit-LICENSE.txt",
 ];
 
 fn main() -> ExitCode {

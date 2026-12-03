@@ -38,7 +38,8 @@ not move the reading column. Selecting a Note closes the drawer. Escape or a
 click outside the drawer also closes it.
 
 Press `Ctrl+F` to open **Notes** with the caret in Search. Combine ordinary
-words with quoted phrases, `title:`, `tag:`, or `is:pinned`.
+words with quoted phrases, `title:`, `tag:`, or `is:pinned`. To open a result
+with the keyboard, press Tab until the Note row has focus, then press Enter.
 
 - Click a Tag below the Note Title to filter the Note List by that Tag.
   **Clear … filter** in the drawer removes it.

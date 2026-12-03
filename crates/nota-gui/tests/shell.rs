@@ -1193,6 +1193,8 @@ fn merge_backup_of_the_first_note(directory: &Path) -> std::path::PathBuf {
     let collection: serde_json::Value =
         serde_json::from_slice(&std::fs::read(FIXTURE).unwrap()).unwrap();
     let mut note = collection["notes"][0].clone();
+    note["created"] = "2020-01-01T00:00:00Z".into();
+    note["last_modified"] = "2020-01-02T00:00:00Z".into();
     note["title"] = "Restored title".into();
     note["content"] = "Restored body".into();
     note["tags"] = serde_json::json!(["Restored"]);
@@ -1219,7 +1221,14 @@ fn a_backup_merge_that_replaces_the_open_note_reloads_the_editor(cx: &mut TestAp
     act(cx, window, |window, cx| window.click("restore-backup", cx));
     cx.simulate_path_prompt_response(move |_| Some(vec![backup]));
     cx.run_until_parked();
-    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    act(cx, window, |window, cx| {
+        let prompt = painted_in(window, cx, "confirm").join(" ");
+        assert!(
+            prompt.contains("1 note in this notebook is newer"),
+            "{prompt}"
+        );
+        window.click("confirm-accept", cx);
+    });
     act(cx, window, |window, cx| window.click("toggle-notes", cx));
     act(cx, window, |window, cx| {
         assert_eq!(window.find("note-title").value(), Some("Restored title"));

@@ -4,7 +4,7 @@ use gpui_kit::base::test_support::texts;
 use gpui_kit::component::{IconName, IconNamed as _};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point,
+    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point, Role,
     TestAppContext, Tiling, VisualTestContext, Window, px, size,
 };
 use nota_app::EditorViewMode;
@@ -1251,5 +1251,31 @@ fn a_backup_merge_that_replaces_the_open_note_reloads_the_editor(cx: &mut TestAp
             Some("Restored body")
         );
         assert!(window.try_find("tag-Restored").is_some());
+    });
+}
+
+#[gpui_kit::test]
+fn a_keyboard_user_opens_a_filtered_search_result(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| window.input("日本語", cx));
+    assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
+    act(cx, window, |window, cx| {
+        let row = window.find(UNICODE_NOTE);
+        assert_eq!(row.role(), Some(Role::Button));
+        assert_eq!(row.label(), Some("日本語 📝"));
+        for stop in ["filter-all", "filter-pinned", UNICODE_NOTE] {
+            window.press("tab", cx);
+            assert_eq!(window.find(stop).focused(), Some(true), "{stop}");
+        }
+        window.press("enter", cx);
+    });
+    assert_eq!(selected_title(&shell, cx), "日本語 📝");
+    act(cx, window, |window, _| {
+        assert!(
+            window.try_find("search").is_none(),
+            "selection closes the drawer"
+        );
+        assert_eq!(window.find("note-title").value(), Some("日本語 📝"));
     });
 }

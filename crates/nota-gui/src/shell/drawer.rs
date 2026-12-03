@@ -59,7 +59,6 @@ impl Shell {
         });
         let rows = frame.rows.iter().map(|row| {
             let id = row.id;
-            // An unstyled Button gives the row Tab focus, Enter, and the button role.
             gpui_kit::base::Button::new(SharedString::from(format!("note-{id}")))
                 .accessibility_label(row.title.clone())
                 .flex_col()
@@ -74,7 +73,6 @@ impl Shell {
                 .when(self.loaded == Some(id), |row| {
                     row.bg(cx.theme().accent).border_color(cx.theme().ring)
                 })
-                // An inset ring stays inside the row, so the drawer edge does not clip it.
                 .focus_visible(|style| {
                     style.shadow(vec![BoxShadow {
                         color: cx.theme().ring,

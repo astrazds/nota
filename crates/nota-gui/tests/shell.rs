@@ -1188,7 +1188,6 @@ fn every_title_bar_button_icon_is_bundled() {
     }
 }
 
-/// A notes-only Backup that holds the first Note under its UUID with a new title, body, and Tag.
 fn merge_backup_of_the_first_note(directory: &Path) -> std::path::PathBuf {
     let collection: serde_json::Value =
         serde_json::from_slice(&std::fs::read(FIXTURE).unwrap()).unwrap();

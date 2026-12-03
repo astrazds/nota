@@ -237,6 +237,15 @@ fn merge_copy(
             "\nRecently Deleted notes that will return: {deleted_notes_to_restore}"
         ));
     }
+    match preview.newer_local_notes_to_replace {
+        0 => {}
+        1 => body.push_str(
+            "\n\n1 note in this notebook is newer than its copy in this file. Importing replaces it with the older version.",
+        ),
+        newer => body.push_str(&format!(
+            "\n\n{newer} notes in this notebook are newer than their copies in this file. Importing replaces them with the older versions."
+        )),
+    }
     if source_had_notebook_extras {
         body.push_str(
             "\n\nRecently Deleted, theme, and Backup Health from this file are not applied.",
@@ -374,6 +383,97 @@ mod tests {
         assert_eq!(
             copy.body,
             "Notes in this file: 1\n\nNotes to add: 0\nNotes to replace: 1\nRecently Deleted notes that will return: 1"
+        );
+    }
+
+    fn edited_at(title: &str, last_modified: DateTime<Utc>) -> Note {
+        let mut note = Note::new(title.to_string(), String::new());
+        note.last_modified = last_modified;
+        note
+    }
+
+    fn copied_at(note: &Note, last_modified: DateTime<Utc>) -> Note {
+        let mut copy = note.clone();
+        copy.last_modified = last_modified;
+        copy
+    }
+
+    #[test]
+    fn merge_warns_once_when_one_local_note_is_newer_than_its_copy() {
+        let local = edited_at("Local", at(2026, 10, 14));
+        let json = export_flat_collection_backup(&[copied_at(&local, at(2026, 10, 13))]).unwrap();
+        let notes = std::slice::from_ref(&local);
+        let staged = stage_import(&json, destination(notes, &[], false)).unwrap();
+
+        assert_eq!(
+            confirm_copy(&staged, at(2026, 10, 14)).body,
+            "Notes in this file: 1\n\nNotes to add: 0\nNotes to replace: 1\n\n1 note in this notebook is newer than its copy in this file. Importing replaces it with the older version."
+        );
+        assert_eq!(
+            prepare_commit(&staged, destination(notes, &[], false)).unwrap(),
+            CommitPlan::MergeNotes { flat_json: json }
+        );
+    }
+
+    #[test]
+    fn merge_counts_newer_active_and_recently_deleted_notes_together() {
+        let active = edited_at("Active", at(2026, 10, 14));
+        let deleted = edited_at("Deleted", at(2026, 10, 12));
+        let json = export_flat_collection_backup(&[
+            copied_at(&active, at(2026, 10, 1)),
+            copied_at(&deleted, at(2026, 10, 1)),
+        ])
+        .unwrap();
+        let staged = stage_import(
+            &json,
+            destination(
+                std::slice::from_ref(&active),
+                std::slice::from_ref(&deleted),
+                false,
+            ),
+        )
+        .unwrap();
+
+        assert_eq!(
+            confirm_copy(&staged, at(2026, 10, 14)).body,
+            "Notes in this file: 2\n\nNotes to add: 0\nNotes to replace: 2\nRecently Deleted notes that will return: 1\n\n2 notes in this notebook are newer than their copies in this file. Importing replaces them with the older versions."
+        );
+    }
+
+    #[test]
+    fn merge_does_not_warn_when_the_file_copy_is_as_new_or_newer() {
+        let same = edited_at("Same", at(2026, 10, 13));
+        let older = edited_at("Older here", at(2026, 10, 12));
+        let json = export_flat_collection_backup(&[
+            copied_at(&same, at(2026, 10, 13)),
+            copied_at(&older, at(2026, 10, 13)),
+            edited_at("New", at(2026, 10, 1)),
+        ])
+        .unwrap();
+        let staged = stage_import(&json, destination(&[same, older], &[], false)).unwrap();
+
+        assert_eq!(
+            confirm_copy(&staged, at(2026, 10, 14)).body,
+            "Notes in this file: 3\n\nNotes to add: 1\nNotes to replace: 2"
+        );
+    }
+
+    #[test]
+    fn complete_file_merge_warns_about_a_newer_local_note() {
+        let local = edited_at("Local", at(2026, 10, 14));
+        let json = export_desktop_transition(
+            &[copied_at(&local, at(2026, 10, 13))],
+            &[],
+            ThemePreference::Dark,
+            None,
+        )
+        .unwrap();
+        let staged =
+            stage_import(&json, destination(std::slice::from_ref(&local), &[], false)).unwrap();
+
+        assert_eq!(
+            confirm_copy(&staged, at(2026, 10, 14)).body,
+            "Notes in this file: 1\n\nNotes to add: 0\nNotes to replace: 1\n\n1 note in this notebook is newer than its copy in this file. Importing replaces it with the older version.\n\nRecently Deleted, theme, and Backup Health from this file are not applied."
         );
     }
 

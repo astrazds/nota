@@ -34,7 +34,6 @@ pub fn project_note_list(
     let rows: Vec<NoteListItem> =
         filter_and_sort_notes_with_query(notes, &search_query, active_tag)
             .into_iter()
-            .filter_map(|id| notes.iter().find(|note| note.id == id))
             .map(|note| {
                 let display_title = note.display_title().to_string();
                 let title_explains_match = !find_case_insensitive_match_ranges_for_terms(
@@ -68,11 +67,11 @@ pub fn project_note_list(
     }
 }
 
-fn filter_and_sort_notes_with_query(
-    notes: &[Note],
+fn filter_and_sort_notes_with_query<'a>(
+    notes: &'a [Note],
     query: &SearchQuery,
     active_tag: Option<&str>,
-) -> Vec<Uuid> {
+) -> Vec<&'a Note> {
     let active_tag = active_tag.map(str::trim).filter(|tag| !tag.is_empty());
     let mut filtered: Vec<&Note> = notes
         .iter()
@@ -92,7 +91,7 @@ fn filter_and_sort_notes_with_query(
             .then_with(|| b.last_modified.cmp(&a.last_modified))
     });
 
-    filtered.into_iter().map(|note| note.id).collect()
+    filtered
 }
 
 fn find_case_insensitive_match_ranges_for_terms(text: &str, terms: &[&str]) -> Vec<(usize, usize)> {
@@ -125,16 +124,25 @@ fn match_snippet_for_terms(text: &str, terms: &[&str]) -> Option<String> {
         return None;
     }
 
-    let ranges = find_case_insensitive_match_ranges_for_terms(&source, terms);
-    let (match_start, match_end) = best_match_window_anchor(&source, terms, &ranges)?;
-
     let boundaries = char_boundaries(&source);
-    let start_char =
-        byte_to_char_index(&boundaries, match_start).saturating_sub(MATCH_SNIPPET_CONTEXT_CHARS);
-    let end_char = (byte_to_char_index(&boundaries, match_end) + MATCH_SNIPPET_CONTEXT_CHARS)
-        .min(boundaries.len().saturating_sub(1));
-    let start = boundaries[start_char];
-    let end = boundaries[end_char];
+    let window = |(match_start, match_end): (usize, usize)| {
+        let start_char = byte_to_char_index(&boundaries, match_start)
+            .saturating_sub(MATCH_SNIPPET_CONTEXT_CHARS);
+        let end_char = (byte_to_char_index(&boundaries, match_end) + MATCH_SNIPPET_CONTEXT_CHARS)
+            .min(boundaries.len() - 1);
+        (boundaries[start_char], boundaries[end_char])
+    };
+    let (start, end) = find_case_insensitive_match_ranges_for_terms(&source, terms)
+        .into_iter()
+        .map(window)
+        .max_by_key(|&(start, end)| {
+            terms
+                .iter()
+                .filter(|term| {
+                    !find_case_insensitive_match_ranges(&source[start..end], term).is_empty()
+                })
+                .count()
+        })?;
     let clipped_start = start > 0;
     let clipped_end = end < source.len();
     let mut snippet = String::new();
@@ -147,25 +155,6 @@ fn match_snippet_for_terms(text: &str, terms: &[&str]) -> Option<String> {
     }
 
     Some(snippet)
-}
-
-fn best_match_window_anchor(
-    source: &str,
-    terms: &[&str],
-    ranges: &[(usize, usize)],
-) -> Option<(usize, usize)> {
-    ranges.iter().copied().max_by_key(|(start, end)| {
-        let boundaries = char_boundaries(source);
-        let start_char =
-            byte_to_char_index(&boundaries, *start).saturating_sub(MATCH_SNIPPET_CONTEXT_CHARS);
-        let end_char = (byte_to_char_index(&boundaries, *end) + MATCH_SNIPPET_CONTEXT_CHARS)
-            .min(boundaries.len().saturating_sub(1));
-        let window = &source[boundaries[start_char]..boundaries[end_char]];
-        terms
-            .iter()
-            .filter(|term| !find_case_insensitive_match_ranges(window, term).is_empty())
-            .count()
-    })
 }
 
 fn char_boundaries(text: &str) -> Vec<usize> {
@@ -431,6 +420,34 @@ mod tests {
             .remove(0);
 
         assert!(row.preview.contains("alpha and beta"));
+    }
+
+    #[test]
+    fn body_match_snippet_clips_multibyte_text_on_character_boundaries() {
+        let note = Note::new(
+            "Café".to_string(),
+            "Crème brûlée façade naïve résumé déjà vu. Ünïcödé needle büt nöt the end of thïs lïne at all.".to_string(),
+        );
+
+        let row = project_note_list(&[note], "needle", None).rows.remove(0);
+
+        assert_eq!(
+            row.preview,
+            "...résumé déjà vu. Ünïcödé needle büt nöt the end of thïs..."
+        );
+    }
+
+    #[test]
+    fn notes_with_equal_pin_state_and_time_keep_collection_order() {
+        let first = Note::new("First".to_string(), String::new());
+        let mut second = Note::new("Second".to_string(), String::new());
+        second.last_modified = first.last_modified;
+        let mut third = Note::new("Third".to_string(), String::new());
+        third.last_modified = first.last_modified;
+
+        let ids = projected_ids(&[second.clone(), first.clone(), third.clone()], "", None);
+
+        assert_eq!(ids, vec![second.id, first.id, third.id]);
     }
 
     #[test]

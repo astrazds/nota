@@ -13,6 +13,7 @@ Find Notes by title, body, Tags, or pin state without changing their content.
 
 ## Headless tests
 
+- `a_keyboard_user_opens_a_filtered_search_result`
 - `search_narrows_the_note_list_and_a_new_note_clears_it`
 - `pinned_and_tag_filters_narrow_the_list_and_clear_again`
 - `tags_are_edited_with_a_suggestion_and_the_note_can_be_pinned`
@@ -27,6 +28,8 @@ Create `verify` with body `save proof` and `second` with body `other`, as in
   the drawer with Escape. Press `Ctrl+F` and require the same state.
 - **Query.** Type `proof`. Require only `verify`. Repeat with `title:verify`
   and `"save proof"`.
+- **Keyboard selection.** Search for the other Note. Tab to its row and check
+  its focus ring. Press Enter and require the drawer to close on that Note.
 - **Empty and clear.** Type `volcano`. Require `No notes match search: volcano`
   and `Try a different search term.` Clear the field and require both Notes.
 - **Tags.** Select `verify`. Choose **Edit tags**, type `work`, and choose

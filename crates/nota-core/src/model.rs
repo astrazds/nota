@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Local, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -43,8 +43,16 @@ impl Note {
         }
     }
 
+    /// The modification day on the user's local calendar.
     pub fn display_date(&self) -> String {
-        self.last_modified.format("%d/%m/%Y").to_string()
+        self.display_date_in(&Local)
+    }
+
+    fn display_date_in(&self, zone: &impl TimeZone<Offset = FixedOffset>) -> String {
+        self.last_modified
+            .with_timezone(zone)
+            .format("%d/%m/%Y")
+            .to_string()
     }
 
     pub fn preview(&self) -> String {
@@ -352,6 +360,27 @@ mod tests {
 
         note.content = "\n   \n".into();
         assert_eq!(note.preview(), "No additional text");
+    }
+
+    #[test]
+    fn display_date_uses_the_local_calendar_day_and_keeps_utc_storage() {
+        let mut note = Note::new(String::new(), String::new());
+        note.last_modified = Utc.with_ymd_and_hms(2026, 12, 3, 14, 30, 0).unwrap();
+        let melbourne = FixedOffset::east_opt(11 * 3600).unwrap();
+        let honolulu = FixedOffset::west_opt(10 * 3600).unwrap();
+        let utc = FixedOffset::east_opt(0).unwrap();
+
+        assert_eq!(note.display_date_in(&melbourne), "04/12/2026");
+        assert_eq!(note.display_date_in(&utc), "03/12/2026");
+        assert_eq!(note.display_date_in(&honolulu), "03/12/2026");
+
+        note.last_modified = Utc.with_ymd_and_hms(2026, 12, 4, 9, 59, 59).unwrap();
+        assert_eq!(note.display_date_in(&honolulu), "03/12/2026");
+        note.last_modified = Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap();
+        assert_eq!(note.display_date_in(&honolulu), "04/12/2026");
+
+        let stored = serde_json::to_value(&note).unwrap();
+        assert_eq!(stored["last_modified"], "2026-12-04T10:00:00Z");
     }
 
     #[test]

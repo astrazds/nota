@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::identity::{DuplicateNoteId, Notebook};
 use std::error::Error;
@@ -143,6 +143,8 @@ pub struct BackupImport {
 pub struct BackupImportPreview {
     pub notes_to_add: usize,
     pub notes_to_replace: usize,
+    /// Replacements whose local Note, active or Recently Deleted, was modified after the file's copy.
+    pub newer_local_notes_to_replace: usize,
     pub total_imported_notes: usize,
     pub selected_id: Option<Uuid>,
 }
@@ -189,14 +191,24 @@ fn import_preview<'a>(
     notes: impl IntoIterator<Item = &'a Note>,
     backup_notes: &[Note],
 ) -> BackupImportPreview {
-    let existing_ids: HashSet<_> = notes.into_iter().map(|note| note.id).collect();
-    let notes_to_replace = backup_notes
-        .iter()
-        .filter(|backup_note| existing_ids.contains(&backup_note.id))
-        .count();
+    let local_modified: HashMap<_, _> = notes
+        .into_iter()
+        .map(|note| (note.id, note.last_modified))
+        .collect();
+    let mut notes_to_replace = 0;
+    let mut newer_local_notes_to_replace = 0;
+    for backup_note in backup_notes {
+        if let Some(local) = local_modified.get(&backup_note.id) {
+            notes_to_replace += 1;
+            if *local > backup_note.last_modified {
+                newer_local_notes_to_replace += 1;
+            }
+        }
+    }
     BackupImportPreview {
-        notes_to_add: backup_notes.len().saturating_sub(notes_to_replace),
+        notes_to_add: backup_notes.len() - notes_to_replace,
         notes_to_replace,
+        newer_local_notes_to_replace,
         total_imported_notes: backup_notes.len(),
         selected_id: backup_notes.first().map(|note| note.id),
     }

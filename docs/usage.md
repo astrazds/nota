@@ -38,7 +38,8 @@ not move the reading column. Selecting a Note closes the drawer. Escape or a
 click outside the drawer also closes it.
 
 Press `Ctrl+F` to open **Notes** with the caret in Search. Combine ordinary
-words with quoted phrases, `title:`, `tag:`, or `is:pinned`.
+words with quoted phrases, `title:`, `tag:`, or `is:pinned`. To open a result
+with the keyboard, press Tab until the Note row has focus, then press Enter.
 
 - Click a Tag below the Note Title to filter the Note List by that Tag.
   **Clear … filter** in the drawer removes it.
@@ -110,7 +111,8 @@ Nota chooses the confirmation from the file.
 - A notes-only Backup always combines Notes. New identities are added.
   Matching identities are replaced. A matching Note in Recently Deleted
   returns to the active collection. Other Notes stay. Theme and Backup Health
-  stay as they are.
+  stay as they are. The confirmation warns when a Note it replaces was
+  modified here after the copy in the file.
 - A complete notebook replaces the notebook only when the active collection
   and Recently Deleted are both empty, and Storage Recovery is not open. The
   restore applies the file's active Notes, Recently Deleted, Theme, and Backup

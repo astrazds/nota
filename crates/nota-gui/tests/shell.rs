@@ -2,9 +2,9 @@ use std::path::Path;
 
 use gpui_kit::base::test_support::texts;
 use gpui_kit::component::{IconName, IconNamed as _};
-use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point,
+    AnyWindowHandle, AppContext, AssetSource as _, Decorations, Entity, MouseButton, Point, Role,
     TestAppContext, Tiling, VisualTestContext, Window, px, size,
 };
 use nota_app::EditorViewMode;
@@ -1186,4 +1186,104 @@ fn every_title_bar_button_icon_is_bundled() {
             "{path} is not bundled"
         );
     }
+}
+
+fn merge_backup_of_the_first_note(directory: &Path) -> std::path::PathBuf {
+    let collection: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(FIXTURE).unwrap()).unwrap();
+    let mut note = collection["notes"][0].clone();
+    note["created"] = "2020-01-01T00:00:00Z".into();
+    note["last_modified"] = "2020-01-02T00:00:00Z".into();
+    note["title"] = "Restored title".into();
+    note["content"] = "Restored body".into();
+    note["tags"] = serde_json::json!(["Restored"]);
+    let backup = directory.join("merge.json");
+    let flat =
+        serde_json::json!({ "kind": "noter.flat_collection", "version": 1, "notes": [note] });
+    std::fs::write(&backup, serde_json::to_vec(&flat).unwrap()).unwrap();
+    backup
+}
+
+#[gpui_kit::test]
+fn a_backup_merge_that_replaces_the_open_note_reloads_the_editor(cx: &mut TestAppContext) {
+    let (profile, window, shell) = open_fixture(cx);
+    let backup = merge_backup_of_the_first_note(profile.path());
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("note-title").value(), Some("Release plan"));
+        window.click("mode-write", cx);
+        window.click("edit-tags", cx);
+    });
+    act(cx, window, |window, cx| {
+        window.click("toggle-notes", cx);
+        window.click("open-backup", cx);
+    });
+    act(cx, window, |window, cx| window.click("restore-backup", cx));
+    cx.simulate_path_prompt_response(move |_| Some(vec![backup]));
+    cx.run_until_parked();
+    act(cx, window, |window, cx| {
+        let prompt = painted_in(window, cx, "confirm").join(" ");
+        assert!(
+            prompt.contains("1 note in this notebook is newer"),
+            "{prompt}"
+        );
+        window.click("confirm-accept", cx);
+    });
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find("note-title").value(), Some("Restored title"));
+        assert_eq!(
+            window.find_by_label("Note body").value(),
+            Some("Restored body")
+        );
+        assert_eq!(window.find("note-tags").value(), Some("Restored"));
+        window.click("note-title", cx);
+        window.press("end", cx);
+        window.input("!", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert!(shell.update(cx, |shell, cx| shell.flush_before_close(window, cx)));
+        window.remove_window();
+    });
+    drop(shell);
+    cx.run_until_parked();
+
+    let (reopened, shell) = open_shell(profile.path(), cx);
+    assert_eq!(selected_title(&shell, cx), "Restored title!");
+    act(cx, reopened, |window, cx| {
+        window.click("mode-write", cx);
+    });
+    act(cx, reopened, |window, _| {
+        assert_eq!(window.find("note-title").value(), Some("Restored title!"));
+        assert_eq!(
+            window.find_by_label("Note body").value(),
+            Some("Restored body")
+        );
+        assert!(window.try_find("tag-Restored").is_some());
+    });
+}
+
+#[gpui_kit::test]
+fn a_keyboard_user_opens_a_filtered_search_result(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| window.input("日本語", cx));
+    assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
+    act(cx, window, |window, cx| {
+        let row = window.find(UNICODE_NOTE);
+        assert_eq!(row.role(), Some(Role::Button));
+        assert_eq!(row.label(), Some("日本語 📝"));
+        for stop in ["filter-all", "filter-pinned", UNICODE_NOTE] {
+            window.press("tab", cx);
+            assert_eq!(window.find(stop).focused(), Some(true), "{stop}");
+        }
+        window.press("enter", cx);
+    });
+    assert_eq!(selected_title(&shell, cx), "日本語 📝");
+    act(cx, window, |window, _| {
+        assert!(
+            window.try_find("search").is_none(),
+            "selection closes the drawer"
+        );
+        assert_eq!(window.find("note-title").value(), Some("日本語 📝"));
+    });
 }

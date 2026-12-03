@@ -451,7 +451,7 @@ impl Session {
 
     pub fn frame(&self) -> Frame {
         let rendered = self.app.note_list_render_model();
-        let list = self.app.note_list.list_copy(self.app.workspace.notes());
+        let list = rendered.list_copy();
         let rows = rendered
             .projection
             .rows

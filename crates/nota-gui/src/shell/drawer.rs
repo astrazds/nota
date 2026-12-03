@@ -59,9 +59,12 @@ impl Shell {
         });
         let rows = frame.rows.iter().map(|row| {
             let id = row.id;
-            div()
-                .id(SharedString::from(format!("note-{id}")))
-                .v_flex()
+            gpui_kit::base::Button::new(SharedString::from(format!("note-{id}")))
+                .accessibility_label(row.title.clone())
+                .flex_col()
+                .items_stretch()
+                // Button sets a line height of 1. The row keeps the default.
+                .line_height(phi())
                 .p_3()
                 // The bar marks the selected Note without relying on color alone.
                 // Every row reserves its width, so the text does not shift.
@@ -69,6 +72,15 @@ impl Shell {
                 .border_color(transparent_black())
                 .when(self.loaded == Some(id), |row| {
                     row.bg(cx.theme().accent).border_color(cx.theme().ring)
+                })
+                .focus_visible(|style| {
+                    style.shadow(vec![BoxShadow {
+                        color: cx.theme().ring,
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(2.),
+                        inset: true,
+                    }])
                 })
                 .child(
                     div()
@@ -87,7 +99,6 @@ impl Shell {
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     shell.dispatch(Command::SelectNote { id }, window, cx);
                 }))
-                .test_support()
         });
         let deleted = frame.recently_deleted.iter().map(|note| {
             let id = note.id;

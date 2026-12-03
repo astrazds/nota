@@ -185,7 +185,11 @@ impl Shell {
     }
 
     fn painted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.frame = self.session.frame();
+        let frame = self.session.frame();
+        let confirmed_replacement = self.frame.confirm.is_some()
+            && frame.confirm.is_none()
+            && self.frame.selected_note != frame.selected_note;
+        self.frame = frame;
         let mode = match self.frame.theme {
             ThemePreference::Light => ThemeMode::Light,
             ThemePreference::Dark => ThemeMode::Dark,
@@ -195,7 +199,7 @@ impl Shell {
             crate::theme::apply(mode, window, cx);
         }
         let selected = self.frame.selected_note.as_ref();
-        if selected.map(|note| note.id) != self.loaded {
+        if selected.map(|note| note.id) != self.loaded || confirmed_replacement {
             self.loaded = selected.map(|note| note.id);
             let (title, content) = selected
                 .map(|note| (note.title.clone(), note.content.clone()))

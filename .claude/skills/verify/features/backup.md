@@ -12,6 +12,7 @@ that cannot be read.
 ## Headless tests
 
 - `save_backup_writes_the_whole_notebook_where_the_user_chooses`
+- `a_backup_merge_that_replaces_the_open_note_reloads_the_editor`
 - `restore_from_backup_previews_the_file_and_restores_an_empty_notebook`
 - `storage_recovery_blocks_the_window_until_the_previous_snapshot_is_restored`
 - `storage_recovery_without_a_snapshot_starts_empty_and_keeps_the_corrupt_bytes`
@@ -32,9 +33,11 @@ evidence directory. Use a new profile for each recovery case.
   and `recently_deleted_notes`.
 - **Merge.** Edit a saved Note and create an unrelated Note. Choose
   **Restore from backup** and select the file. Require **Import these notes?**
-  with the add and replace counts. Cancel once and compare. Repeat and
+  with the add and replace counts and a warning about the newer local edit.
+  Cancel once and compare. Repeat and
   confirm. Require the saved Note back, the unrelated Note kept, and Theme
-  unchanged.
+  unchanged. Edit only the imported title, close, and reopen. Require the
+  imported body to survive.
 - **Exact restore.** On an empty profile, restore
   `crates/nota-core/tests/fixtures/desktop-transition-v1.json`. Require
   **Restore this backup?** Confirm, and compare active and deleted Notes with

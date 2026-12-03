@@ -57,24 +57,6 @@ impl NoteListInteraction {
         project_note_list(notes, &query, self.active_tag())
     }
 
-    pub fn list_copy(&self, notes: &[Note]) -> ProductText {
-        let model = self.render_model(notes);
-        match model.display_state {
-            NoteListDisplayState::EmptyCollection => ProductText {
-                title: "No notes yet.".to_string(),
-                body: String::new(),
-            },
-            NoteListDisplayState::FilteredEmpty => ProductText {
-                title: model.filtered_empty_message.title,
-                body: model.filtered_empty_message.body.to_string(),
-            },
-            NoteListDisplayState::Rows => ProductText {
-                title: String::new(),
-                body: String::new(),
-            },
-        }
-    }
-
     pub fn render_model(&self, notes: &[Note]) -> NoteListRenderModel {
         let projection = self.project_notes(notes);
         let total_notes = notes.len();
@@ -160,6 +142,25 @@ pub struct NoteListRenderModel {
     pub projection: NoteListProjection,
     pub display_state: NoteListDisplayState,
     pub filtered_empty_message: NoteListFilteredEmptyMessage,
+}
+
+impl NoteListRenderModel {
+    pub fn list_copy(&self) -> ProductText {
+        match self.display_state {
+            NoteListDisplayState::EmptyCollection => ProductText {
+                title: "No notes yet.".to_string(),
+                body: String::new(),
+            },
+            NoteListDisplayState::FilteredEmpty => ProductText {
+                title: self.filtered_empty_message.title.clone(),
+                body: self.filtered_empty_message.body.to_string(),
+            },
+            NoteListDisplayState::Rows => ProductText {
+                title: String::new(),
+                body: String::new(),
+            },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -278,6 +279,28 @@ mod tests {
         assert_eq!(
             interaction.display_state(0, &empty_collection),
             NoteListDisplayState::EmptyCollection
+        );
+    }
+
+    #[test]
+    fn list_copy_names_the_empty_collection_and_the_filter_that_hides_every_note() {
+        let notes = vec![Note::new("Groceries".to_string(), "Buy apples".to_string())];
+        let mut interaction = NoteListInteraction::default();
+
+        let empty = interaction.render_model(&[]).list_copy();
+        assert_eq!(empty.title, "No notes yet.");
+        assert_eq!(empty.body, "");
+
+        let rows = interaction.render_model(&notes).list_copy();
+        assert_eq!(rows.title, "");
+        assert_eq!(rows.body, "");
+
+        interaction.select_tag("Work".to_string());
+        let filtered = interaction.render_model(&notes).list_copy();
+        assert_eq!(filtered.title, "No notes tagged #Work");
+        assert_eq!(
+            filtered.body,
+            "Clear the Tag filter to return to all Notes."
         );
     }
 

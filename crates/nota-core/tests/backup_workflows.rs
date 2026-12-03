@@ -229,5 +229,6 @@ fn prepares_a_pending_backup_import_with_preview_counts() {
     assert_eq!(pending.preview.total_imported_notes, 2);
     assert_eq!(pending.preview.notes_to_add, 1);
     assert_eq!(pending.preview.notes_to_replace, 1);
+    assert_eq!(pending.preview.newer_local_notes_to_replace, 0);
     assert_eq!(pending.preview.selected_id, Some(replacement.id));
 }

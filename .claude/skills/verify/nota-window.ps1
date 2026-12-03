@@ -64,12 +64,13 @@ public static class NotaWindow {
 '@
 $null = [NotaWindow]::SetProcessDPIAware()
 
-function Get-NotaProcess {
-    $process = Get-Process -Id $ProcessId
+function Assert-NotaProcess($process) {
     # A stale or mistyped ID must not reach another application.
     if ($process.ProcessName -ne 'nota') { throw "Process $ProcessId is '$($process.ProcessName)', not nota." }
     $process
 }
+
+function Get-NotaProcess { Assert-NotaProcess (Get-Process -Id $ProcessId) }
 
 function Get-NotaWindow {
     $process = Get-NotaProcess
@@ -106,8 +107,9 @@ switch ($Action) {
     }
     'close' {
         # No process proves nothing: the ID may be mistyped. Do not report an exit nobody saw.
-        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { "not-running pid=$ProcessId"; return }
-        $process = Get-NotaProcess
+        $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+        if (-not $process) { "not-running pid=$ProcessId"; return }
+        $process = Assert-NotaProcess $process
         # Windows reports an exit code only through a handle opened before the exit.
         # Call the getter as a method: PowerShell swallows an exception from a property read.
         try { $null = $process.get_Handle() } catch [InvalidOperationException] { 'exited=True code=unknown'; return }

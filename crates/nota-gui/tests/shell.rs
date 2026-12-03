@@ -1342,6 +1342,7 @@ fn a_keyboard_user_pins_and_deletes_another_note_from_its_row(cx: &mut TestAppCo
     act(cx, window, |window, cx| window.click("confirm-accept", cx));
     act(cx, window, |window, _| {
         assert!(window.try_find(delete.clone()).is_none());
+        assert_eq!(window.find("search").focused(), Some(true));
         assert_eq!(window.find("search").value(), Some("日本語"));
         assert_eq!(window.find("note-title").value(), Some("Release plan"));
     });
@@ -1358,6 +1359,30 @@ fn a_keyboard_user_pins_and_deletes_another_note_from_its_row(cx: &mut TestAppCo
     assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
     assert!(shell.read_with(cx, |shell, _| shell.frame().rows[0].is_pinned));
     assert_eq!(deleted_count(&shell, cx), 1);
+}
+
+#[gpui_kit::test]
+fn unpinning_the_only_pinned_row_returns_keyboard_focus_to_search(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    let id = shell.read_with(cx, |shell, _| {
+        shell.frame().selected_note.as_ref().unwrap().id
+    });
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        window.press("tab", cx);
+        window.press("tab", cx);
+        window.press("enter", cx);
+    });
+    act(cx, window, |window, cx| {
+        window.press("tab", cx);
+        window.press("tab", cx);
+        assert_eq!(window.find(format!("pin-note-{id}")).focused(), Some(true));
+        window.press("enter", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find(format!("pin-note-{id}")).is_none());
+        assert_eq!(window.find("search").focused(), Some(true));
+    });
 }
 
 #[gpui_kit::test]

@@ -135,9 +135,18 @@ impl Shell {
     }
 
     fn dispatch(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        let row_action = matches!(command, Command::TogglePin { .. } | Command::AcceptConfirm);
+        let visible_rows = self.frame.rows.len();
         let applied = self.session.apply(command);
         self.error = applied.err().map(|error| error.message.clone().into());
         self.painted(window, cx);
+        if row_action
+            && self.frame.drawer_open
+            && !self.modal_is_open()
+            && self.frame.rows.len() < visible_rows
+        {
+            self.search.focus_handle(cx).focus(window, cx);
+        }
     }
 
     /// Formats the body selection as one undo step and keeps the caret in the editor.

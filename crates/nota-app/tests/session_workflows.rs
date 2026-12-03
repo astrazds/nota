@@ -233,7 +233,7 @@ fn recovery_gates_mutations_and_preserves_corrupt_bytes_when_restoring_previous(
 }
 
 #[test]
-fn asking_to_delete_selects_the_note_keeps_the_drawer_and_names_it() {
+fn asking_to_delete_another_note_keeps_the_selection_and_drawer_and_names_it() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = open(temp.path());
     let first = new_note(&mut session);
@@ -245,7 +245,7 @@ fn asking_to_delete_selects_the_note_keeps_the_drawer_and_names_it() {
 
     let asked = command(&mut session, Command::AskDelete { id: first });
 
-    assert_eq!(asked.selected_note.unwrap().id, first);
+    assert_eq!(asked.selected_note.unwrap().id, second);
     assert!(asked.drawer_open);
     let prompt = asked.confirm.unwrap();
     assert_eq!(prompt.title, "Move to Recently Deleted?");
@@ -254,12 +254,14 @@ fn asking_to_delete_selects_the_note_keeps_the_drawer_and_names_it() {
 
     let dismissed = command(&mut session, Command::DismissConfirm);
     assert!(dismissed.confirm.is_none());
+    assert_eq!(dismissed.selected_note.unwrap().id, second);
     assert_eq!(session.app.workspace.notes().len(), 2);
     assert!(session.apply(Command::AcceptConfirm).is_err());
 
     command(&mut session, Command::AskDelete { id: first });
     let accepted = command(&mut session, Command::AcceptConfirm);
     assert!(accepted.confirm.is_none());
+    assert!(accepted.drawer_open);
     assert_eq!(accepted.selected_note.unwrap().id, second);
     assert_eq!(accepted.recently_deleted.len(), 1);
 }

@@ -131,7 +131,9 @@ impl NoteWorkspace {
         else {
             return false;
         };
-        self.selected_id = next_selected_id;
+        if self.selected_id == Some(id) {
+            self.selected_id = next_selected_id;
+        }
         self.notebook.deleted_mut().insert(0, deleted_note);
         true
     }
@@ -419,18 +421,19 @@ mod tests {
     }
 
     #[test]
-    fn deleting_another_note_moves_selection_as_remove_note_chooses() {
+    fn deleting_another_note_keeps_the_selection() {
         let first = Note::new("First".to_string(), String::new());
         let second = Note::new("Second".to_string(), String::new());
+        let third = Note::new("Third".to_string(), String::new());
         let first_id = first.id;
-        let second_id = second.id;
-        let mut workspace = open(vec![first, second]);
+        let third_id = third.id;
+        let mut workspace = open(vec![first, second, third]);
 
-        assert!(workspace.select_note(second_id));
+        assert!(workspace.select_note(third_id));
         assert!(workspace.delete_note(first_id));
 
-        assert_eq!(workspace.notes().len(), 1);
-        assert_eq!(workspace.notes()[0].id, second_id);
+        assert_eq!(workspace.selected_id(), Some(third_id));
+        assert_eq!(workspace.notes().len(), 2);
     }
 
     #[test]

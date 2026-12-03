@@ -55,7 +55,9 @@ Nota can normalize, a **Clean up Tags?** prompt appears in the **Notes**
 drawer. Read the proposed changes before you choose **Apply cleanup**.
 
 The pin button beside the date pins or unpins the Note. The trash button moves
-the Note to Recently Deleted.
+the Note to Recently Deleted. Each row in the Note List has the same two
+buttons, so you can pin or move a Note without opening it. Tab reaches them
+after the row.
 
 Open **Settings** in the top bar for Theme and the Markdown syntax that
 Preview renders. Theme is **Light**, **Dark**, or **System**. System follows
@@ -67,8 +69,10 @@ Nota saves edits automatically after a short idle period. It also saves when
 the window closes. The right end of the footer shows the Save Status. A
 failed save at close keeps the window open so you can try again.
 
-Choose the trash button below the Note Title. The confirmation names the Note.
-Choose **Move** to move it to Recently Deleted, or **Cancel** to keep it.
+Choose the trash button below the Note Title or on its row in **Notes**. The
+confirmation names the Note. Choose **Move** to move it to Recently Deleted,
+or **Cancel** to keep it. Moving another Note keeps the open Note, Search, and
+filters as they were.
 
 Open **Notes**, then choose **Recently deleted** below the Note List. The
 button shows the deleted count. Scroll the drawer if the section is below the

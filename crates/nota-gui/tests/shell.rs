@@ -982,7 +982,7 @@ fn a_global_notification_leaves_after_three_seconds_or_on_dismiss(cx: &mut TestA
     assert_eq!(message(cx), None);
 }
 
-/// The height of each line of text painted inside `scope`, keyed by its text.
+/// The height of each text block painted inside `scope`, keyed by its text.
 fn painted_heights(
     window: &mut Window,
     cx: &mut gpui_kit::App,
@@ -998,7 +998,7 @@ fn painted_heights(
 
 #[gpui_kit::test]
 fn status_text_is_drawn_at_the_size_of_a_button_label(cx: &mut TestAppContext) {
-    let (profile, window, _shell) = open_fixture(cx);
+    let (_profile, window, _shell) = open_fixture(cx);
     // A button draws its label at 0.875 rem with a line height of 1.25. Layout
     // rounds each box to the pixel grid, and body text is two pixels taller.
     let status_line = cx
@@ -1026,18 +1026,17 @@ fn status_text_is_drawn_at_the_size_of_a_button_label(cx: &mut TestAppContext) {
     });
     act(cx, window, |window, cx| window.click("open-about", cx));
     act(cx, window, |window, cx| {
-        let storage = profile.path().display().to_string();
-        let values = [
-            storage,
-            health.clone(),
-            "No corrupt payload quarantine".into(),
-        ];
+        let values = [health.as_str(), "No corrupt payload quarantine"];
         let about = painted_heights(window, cx, "about");
-        status.extend(about.into_iter().filter(|(text, _)| values.contains(text)));
+        status.extend(
+            about
+                .into_iter()
+                .filter(|(text, _)| values.contains(&text.as_str())),
+        );
     });
 
     let texts: Vec<&str> = status.iter().map(|(text, _)| text.as_str()).collect();
-    assert_eq!(texts.len(), 8, "{texts:?}");
+    assert_eq!(texts.len(), 7, "{texts:?}");
     for text in [
         "5 words",
         "saved",

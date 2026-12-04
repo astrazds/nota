@@ -61,9 +61,9 @@ $nota = Start-Process .\target\debug\nota.exe -ArgumentList '--data-dir', "`"$no
 
 If `CARGO_TARGET_DIR` is set, use the binary under that directory.
 
-Ready means the window shows **Notes**, **New note**, the `Nota` wordmark, and
-**Settings**. On a new profile, the **Notes** drawer shows `No notes yet.` Capture
-this state before you change anything.
+Ready means the window shows **Notes**, **New note**, and **Settings**.
+On a new profile, the **Notes** drawer shows `No notes yet.` Capture this state
+before you change anything.
 
 To start from known Notes, copy
 `crates/nota-gui/tests/fixtures/profile-2.0.0-alpha.1/collection.json` into

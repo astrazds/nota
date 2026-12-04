@@ -79,7 +79,7 @@ the snippet as plain text and does not draw the highlight. See the
 ## Interaction contracts
 
 The Notes drawer starts closed at every window width. The top bar provides
-Notes, New note, the Nota wordmark, and Settings. Selecting a Note closes the
+Notes, New note, and Settings. Selecting a Note closes the
 drawer. Opening the drawer blocks editor input, and dismissing it restores
 the previous focus when that control is still available.
 

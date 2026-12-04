@@ -29,11 +29,20 @@ This image combines equal halves of two captures of the same note.
 Nota is written in Rust. One interface, built on [GPUI](https://gpui.rs/),
 runs on all three systems.
 
+## What’s new in 2.0.0-alpha.2
+
+- Pin a Note or move it to **Recently deleted** from its row in the Notes
+  drawer. To open a Search result with the keyboard, tab to it and press Enter.
+- Before a Backup merge, Nota warns when the file would replace a newer local
+  Note. If the merge replaces the open Note, the editor shows the imported text.
+- Note dates use your local calendar day. The word count, save state, and
+  Backup Health share a muted text style.
+
 ## Run Nota
 
-The current version is `2.0.0-alpha.1`. This is an alpha, not a stable
-release. No package is signed with a real certificate, so Windows and macOS
-warn on first launch.
+Nota is in alpha. To check your build, open **Notes** and choose **About
+Nota**, or run `nota --version`. Windows and macOS warn on first launch
+because the packages lack a trusted signing certificate.
 
 Download a package from a successful
 [CI run](https://github.com/astrazds/nota/actions/workflows/ci.yml) on `main`:

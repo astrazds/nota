@@ -4550,7 +4550,7 @@ dependencies = [
 
 [[package]]
 name = "nota-app"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "chrono",
  "nota-core",
@@ -4563,7 +4563,7 @@ dependencies = [
 
 [[package]]
 name = "nota-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "chrono",
  "pulldown-cmark",
@@ -4574,7 +4574,7 @@ dependencies = [
 
 [[package]]
 name = "nota-gui"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "embed-resource",
  "futures",

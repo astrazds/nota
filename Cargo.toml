@@ -4,6 +4,7 @@ members = ["crates/nota-core", "crates/nota-app", "crates/nota-gui", "crates/xta
 default-members = ["crates/nota-gui"]
 
 [workspace.package]
+version = "2.0.0-alpha.2"
 edition = "2024"
 rust-version = "1.100"
 authors = ["Andrejs Strazds"]

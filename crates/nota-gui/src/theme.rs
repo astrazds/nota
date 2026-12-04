@@ -4,8 +4,11 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::component::{IconNamed, Theme, ThemeMode};
-use gpui_kit::{App, AssetSource, Hsla, Rgba, SharedString, Window, px, rgb};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::{ActiveTheme as _, IconNamed, Theme, ThemeMode};
+use gpui_kit::{
+    App, AssetSource, Hsla, Rgba, SharedString, Styled as _, Window, px, relative, rgb,
+};
 
 /// Note Title, Write body, and Preview prose.
 pub const READING_FONT: &str = "Gelasio";
@@ -13,6 +16,16 @@ pub const READING_FONT: &str = "Gelasio";
 pub const CONTROL_FONT: &str = "Source Sans 3";
 /// Code and the Split editor.
 pub const CODE_FONT: &str = "Source Code Pro";
+
+/// Routine status text, such as the Save Status, the word count, and Backup
+/// Health: the font, size, and line height of a button label, in the muted color.
+pub fn status_label(text: impl Into<SharedString>, cx: &App) -> Label {
+    Label::new(text)
+        .font_family(CONTROL_FONT)
+        .text_sm()
+        .line_height(relative(1.25))
+        .text_color(cx.theme().muted_foreground)
+}
 
 /// Registers the bundled TrueType fonts. Call once, before the first window opens.
 pub fn register_fonts(cx: &App) -> gpui_kit::Result<()> {

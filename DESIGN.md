@@ -63,7 +63,10 @@ Preview text is 18 pixels alone, and 15 or 14 pixels in Split, with a 1.9
 line height.
 
 Use size and weight to establish hierarchy. Keep utility labels secondary to
-the Note. Avoid decorative letter spacing and a monospace product identity.
+the Note. Draw routine status text, such as the word count, the Save Status,
+Backup Health, the Note date, and the About Nota values, with
+`theme::status_label`: the font and size of a button label in the muted color.
+A failed save keeps the ink color. Avoid decorative letter spacing and a monospace product identity.
 
 ## Layout and controls
 

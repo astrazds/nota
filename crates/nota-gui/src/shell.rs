@@ -489,7 +489,7 @@ impl Render for Shell {
                         shell.dispatch(Command::NewNote, window, cx);
                     })),
             )
-            .child(div().flex_1().text_center().child("Nota"))
+            .child(div().flex_1())
             .child(
                 Button::new("open-settings")
                     .icon(Glyph::Settings)

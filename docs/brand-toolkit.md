@@ -289,8 +289,7 @@ The AppImage installs the shared app SVG. The macOS package builds `Nota.icns` f
 
 The detached corner remains visible in monochrome through the diagonal gap.
 Use the light mark on a dark background. Keep text separate from app icons.
-The Source Sans 3 wordmark stays `Nota` in external layouts, and the app's
-top bar shows the same `Nota` wordmark.
+The Source Sans 3 wordmark stays `Nota` in external layouts.
 
 The [generated concept](assets/brand/focus/nota-generated-concept.png) records
 the imagegen exploration. Production SVGs replace its raster shading with

@@ -70,11 +70,10 @@ A failed save keeps the ink color. Avoid decorative letter spacing and a monospa
 
 ## Layout and controls
 
-The top bar holds **Notes**, **New note**, the Nota wordmark, and
-**Settings**. **Notes** opens an overlay drawer that does not shift the
-reading column. The drawer is 320 pixels wide and covers the full width in a
-compact window. The editor is unavailable until the drawer closes. Selecting
-a Note closes it.
+The top bar holds **Notes**, **New note**, and **Settings**. **Notes** opens an
+overlay drawer that does not shift the reading column. The drawer is 320 pixels
+wide and covers the full width in a compact window. The editor is unavailable
+until the drawer closes. Selecting a Note closes it.
 
 Keep the View Mode controls in one footer. Split uses one footer across both
 panes. The footer shows the word count on the left, **Write**, **Preview**,

@@ -152,6 +152,21 @@ fn painted_in(window: &mut Window, cx: &mut gpui_kit::App, id: &'static str) -> 
 }
 
 #[gpui_kit::test]
+fn the_top_bar_keeps_note_actions_on_the_left_and_settings_on_the_right(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let (window, _shell) = open_shell(profile.path(), cx);
+    act(cx, window, |window, _| {
+        let notes = window.find("toggle-notes").bounds();
+        let new_note = window.find("new-note").bounds();
+        let settings = window.find("open-settings").bounds();
+        let middle = window.viewport_size().width / 2.;
+        assert!(notes.right() <= new_note.left());
+        assert!(new_note.right() < middle);
+        assert!(settings.left() > middle);
+    });
+}
+
+#[gpui_kit::test]
 fn a_nonempty_profile_opens_in_preview_without_repeating_the_title(cx: &mut TestAppContext) {
     let profile = tempfile::tempdir().unwrap();
     std::fs::copy(FIXTURE, profile.path().join("collection.json")).unwrap();

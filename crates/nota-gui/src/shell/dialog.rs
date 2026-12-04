@@ -10,6 +10,7 @@ use nota_app::frame::FrameRecovery;
 use nota_app::{MARKDOWN_CHEATSHEET_SECTIONS, ThemePreference};
 
 use super::{Panel, Shell};
+use crate::theme::status_label;
 
 const CLOSE_PANEL: Dismiss = |shell, window, cx| shell.set_panel(None, window, cx);
 
@@ -175,11 +176,11 @@ impl Shell {
             );
         let content = div()
             .child(Label::new("Backup").font_weight(FontWeight::SEMIBOLD))
-            .child(Label::new(self.frame.backup_health.clone()))
+            .child(status_label(self.frame.backup_health.clone(), cx))
             .children(
                 Some(self.frame.backup_detail.clone())
                     .filter(|detail| *detail != self.frame.backup_health)
-                    .map(Label::new),
+                    .map(|detail| status_label(detail, cx)),
             )
             .child(actions)
             .child(self.close_button("close-backup", cx));
@@ -271,7 +272,7 @@ impl Shell {
             div()
                 .v_flex()
                 .child(Label::new(name).text_sm())
-                .child(Label::new(value))
+                .child(status_label(value, cx))
         };
         let content = div()
             .child(Label::new("About Nota").font_weight(FontWeight::SEMIBOLD))

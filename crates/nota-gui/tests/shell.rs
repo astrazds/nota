@@ -982,6 +982,75 @@ fn a_global_notification_leaves_after_three_seconds_or_on_dismiss(cx: &mut TestA
     assert_eq!(message(cx), None);
 }
 
+/// The height of each line of text painted inside `scope`, keyed by its text.
+fn painted_heights(
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+    scope: &'static str,
+) -> Vec<(String, f32)> {
+    window.draw(cx).clear(cx);
+    texts(window)
+        .iter()
+        .filter(|text| text.path().contains(&scope.into()))
+        .map(|text| (text.text().to_string(), text.bounds().size.height.into()))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn status_text_is_drawn_at_the_size_of_a_button_label(cx: &mut TestAppContext) {
+    let (profile, window, _shell) = open_fixture(cx);
+    // A button draws its label at 0.875 rem with a line height of 1.25. Layout
+    // rounds each box to the pixel grid, and body text is two pixels taller.
+    let status_line = cx
+        .update_window(window, |_, window, _| {
+            f32::from(window.rem_size()) * 0.875 * 1.25
+        })
+        .unwrap();
+    let health = "No backup yet".to_string();
+    let mut status = Vec::new();
+    act(cx, window, |window, cx| {
+        for scope in ["word-count", "note-date", "save-status"] {
+            status.extend(painted_heights(window, cx, scope));
+        }
+        window.click("toggle-notes", cx);
+    });
+    act(cx, window, |window, cx| {
+        let drawer = painted_heights(window, cx, "notes-drawer-trap");
+        status.extend(drawer.into_iter().filter(|(text, _)| *text == health));
+        window.click("open-backup", cx);
+    });
+    act(cx, window, |window, cx| {
+        let panel = painted_heights(window, cx, "backup");
+        status.extend(panel.into_iter().filter(|(text, _)| *text == health));
+        window.click("close-backup", cx);
+    });
+    act(cx, window, |window, cx| window.click("open-about", cx));
+    act(cx, window, |window, cx| {
+        let storage = profile.path().display().to_string();
+        let values = [
+            storage,
+            health.clone(),
+            "No corrupt payload quarantine".into(),
+        ];
+        let about = painted_heights(window, cx, "about");
+        status.extend(about.into_iter().filter(|(text, _)| values.contains(text)));
+    });
+
+    let texts: Vec<&str> = status.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts.len(), 8, "{texts:?}");
+    for text in [
+        "5 words",
+        "saved",
+        "No backup yet",
+        "No corrupt payload quarantine",
+    ] {
+        assert!(texts.contains(&text), "{text:?} not in {texts:?}");
+    }
+    for (text, height) in status {
+        assert!((height - status_line).abs() < 0.5, "{text:?} is {height}px");
+    }
+}
+
 #[gpui_kit::test]
 fn the_window_uses_notas_paper_palette_and_font_families(cx: &mut TestAppContext) {
     use gpui_kit::component::ActiveTheme as _;

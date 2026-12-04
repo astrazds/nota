@@ -12,7 +12,7 @@ use nota_app::preview::external_navigation_target;
 use nota_app::{Axis, EditorViewMode, MarkdownCommand, Note, preview_markdown};
 
 use super::Shell;
-use crate::theme::{CODE_FONT, Glyph, READING_FONT};
+use crate::theme::{CODE_FONT, Glyph, READING_FONT, status_label};
 
 impl Shell {
     pub(super) fn editor(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -193,7 +193,11 @@ impl Shell {
                     shell.dispatch(Command::StartEditTags, window, cx);
                 })),
         )
-        .child(div().flex_1().text_sm().child(note.display_date()))
+        .child(
+            div()
+                .flex_1()
+                .child(status_label(note.display_date(), cx).id("note-date")),
+        )
         .child(
             Button::new("delete-note")
                 .icon(Glyph::Delete)
@@ -237,7 +241,8 @@ impl Shell {
             .map(|note| match note.word_count() {
                 1 => "1 word".to_string(),
                 count => format!("{count} words"),
-            });
+            })
+            .map(|words| status_label(words, cx).id("word-count"));
         div()
             .h_flex()
             .gap_3()
@@ -266,11 +271,21 @@ impl Shell {
                             .id("shell-error")
                             .children(self.error.clone().map(Label::new)),
                     )
-                    .child(match self.frame.save_status {
-                        SaveStatus::Saved => "saved",
-                        SaveStatus::Saving => "saving",
-                        SaveStatus::Failed => "failed",
-                    }),
+                    .child(
+                        status_label(
+                            match self.frame.save_status {
+                                SaveStatus::Saved => "saved",
+                                SaveStatus::Saving => "saving",
+                                SaveStatus::Failed => "failed",
+                            },
+                            cx,
+                        )
+                        .id("save-status")
+                        // A failed save keeps the ink color.
+                        .when(self.frame.save_status == SaveStatus::Failed, |label| {
+                            label.text_color(cx.theme().foreground)
+                        }),
+                    ),
             )
     }
 }

@@ -2,14 +2,13 @@ use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::label::Label;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use nota_app::command::Command;
 
 use super::{Panel, Shell};
-use crate::theme::Glyph;
+use crate::theme::{Glyph, status_label};
 
 impl Shell {
     pub(super) fn drawer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -250,7 +249,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .child(Label::new(frame.backup_health.clone())),
+                            .child(status_label(frame.backup_health.clone(), cx)),
                     )
                     .child(
                         Button::new("open-about")

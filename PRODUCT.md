@@ -12,7 +12,7 @@ Nota exists to make local note-taking feel dependable and low-friction on the us
 
 The product is one Rust app for Windows, Linux, and macOS, with one interface
 built on GPUI. The browser, GTK, and WinUI frontends are no longer part of the
-source tree. The current version is `2.0.0-alpha.1`. Stable release
+source tree. The current version is `2.0.0-alpha.2`. Stable release
 acceptance and retirement of any hosted browser build remain separate steps.
 Backup v1 and desktop-transition import remain compatible with browser-era
 exports. The primary product frame

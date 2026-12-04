@@ -9,6 +9,7 @@ use gpui_kit::*;
 use nota_app::command::Command;
 
 use super::{Panel, Shell};
+use crate::theme::Glyph;
 
 impl Shell {
     pub(super) fn drawer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -59,20 +60,15 @@ impl Shell {
         });
         let rows = frame.rows.iter().map(|row| {
             let id = row.id;
-            gpui_kit::base::Button::new(SharedString::from(format!("note-{id}")))
+            let open = gpui_kit::base::Button::new(SharedString::from(format!("note-{id}")))
                 .accessibility_label(row.title.clone())
+                .flex_1()
+                .min_w_0()
                 .flex_col()
                 .items_stretch()
                 // Button sets a line height of 1. The row keeps the default.
                 .line_height(phi())
                 .p_3()
-                // The bar marks the selected Note without relying on color alone.
-                // Every row reserves its width, so the text does not shift.
-                .border_l_4()
-                .border_color(transparent_black())
-                .when(self.loaded == Some(id), |row| {
-                    row.bg(cx.theme().accent).border_color(cx.theme().ring)
-                })
                 .focus_visible(|style| {
                     style.shadow(vec![BoxShadow {
                         color: cx.theme().ring,
@@ -98,7 +94,48 @@ impl Shell {
                 )
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     shell.dispatch(Command::SelectNote { id }, window, cx);
-                }))
+                }));
+            let (pin_glyph, pin_verb) = if row.is_pinned {
+                (Glyph::Unpin, "Unpin")
+            } else {
+                (Glyph::Pin, "Pin")
+            };
+            let actions = div()
+                .h_flex()
+                .flex_none()
+                .gap_1()
+                .pr_2()
+                .child(
+                    Button::new(SharedString::from(format!("pin-note-{id}")))
+                        .icon(pin_glyph)
+                        .ghost()
+                        .tooltip(format!("{pin_verb} note"))
+                        .accessibility_label(format!("{pin_verb} {}", row.title))
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            shell.dispatch(Command::TogglePin { id }, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("delete-note-{id}")))
+                        .icon(Glyph::Delete)
+                        .ghost()
+                        .tooltip("Move to recently deleted")
+                        .accessibility_label(format!("Move {} to recently deleted", row.title))
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            shell.dispatch(Command::AskDelete { id }, window, cx);
+                        })),
+                );
+            div()
+                .h_flex()
+                // The bar marks the selected Note without relying on color alone.
+                // Every row reserves its width, so the text does not shift.
+                .border_l_4()
+                .border_color(transparent_black())
+                .when(self.loaded == Some(id), |row| {
+                    row.bg(cx.theme().accent).border_color(cx.theme().ring)
+                })
+                .child(open)
+                .child(actions)
         });
         let deleted = frame.recently_deleted.iter().map(|note| {
             let id = note.id;

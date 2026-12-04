@@ -307,7 +307,6 @@ impl Session {
             }
             Command::AskDelete { id } => {
                 let title = self.require_note(id, false)?.display_title().to_string();
-                self.app.workspace.select_note(id);
                 self.confirm = Some(Pending::Delete { id, title });
             }
             Command::AskPermanentDelete { id } => {

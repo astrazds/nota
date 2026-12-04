@@ -1287,3 +1287,136 @@ fn a_keyboard_user_opens_a_filtered_search_result(cx: &mut TestAppContext) {
         assert_eq!(window.find("note-title").value(), Some("日本語 📝"));
     });
 }
+
+const UNICODE_ID: &str = "ecfe61d4-dd6b-45f3-b4eb-98dbe22782c1";
+
+#[gpui_kit::test]
+fn a_keyboard_user_pins_and_deletes_another_note_from_its_row(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    let pin = format!("pin-note-{UNICODE_ID}");
+    let delete = format!("delete-note-{UNICODE_ID}");
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| window.input("日本語", cx));
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find(pin.clone()).label(), Some("Pin 日本語 📝"));
+        for stop in ["filter-all", "filter-pinned", UNICODE_NOTE, pin.as_str()] {
+            window.press("tab", cx);
+            assert_eq!(
+                window.find(stop.to_string()).focused(),
+                Some(true),
+                "{stop}"
+            );
+        }
+        window.press("enter", cx);
+    });
+    act(cx, window, |window, cx| {
+        assert_eq!(window.find(pin.clone()).label(), Some("Unpin 日本語 📝"));
+        assert_eq!(window.find("search").value(), Some("日本語"));
+        assert_eq!(window.find("note-title").value(), Some("Release plan"));
+        window.press("tab", cx);
+        assert_eq!(window.find(delete.clone()).focused(), Some(true));
+        assert_eq!(
+            window.find(delete.clone()).label(),
+            Some("Move 日本語 📝 to recently deleted")
+        );
+        window.press("enter", cx);
+    });
+    assert_eq!(selected_title(&shell, cx), "Release plan");
+    assert!(shell.read_with(cx, |shell, _| shell.frame().rows[0].is_pinned));
+
+    act(cx, window, |window, cx| {
+        let prompt = painted_in(window, cx, "confirm").join(" ");
+        assert!(prompt.contains("日本語 📝"), "{prompt}");
+        assert_eq!(window.find("confirm-cancel").focused(), Some(true));
+        window.press("escape", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find("confirm-cancel").is_none());
+        assert_eq!(window.find(delete.clone()).focused(), Some(true));
+        assert_eq!(window.find("search").value(), Some("日本語"));
+    });
+    assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
+    assert_eq!(selected_title(&shell, cx), "Release plan");
+
+    act(cx, window, |window, cx| window.press("enter", cx));
+    act(cx, window, |window, cx| window.click("confirm-accept", cx));
+    act(cx, window, |window, _| {
+        assert!(window.try_find(delete.clone()).is_none());
+        assert_eq!(window.find("search").focused(), Some(true));
+        assert_eq!(window.find("search").value(), Some("日本語"));
+        assert_eq!(window.find("note-title").value(), Some("Release plan"));
+    });
+    assert!(row_titles(&shell, cx).is_empty());
+    assert_eq!(deleted_count(&shell, cx), 2);
+    assert_eq!(selected_title(&shell, cx), "Release plan");
+
+    act(cx, window, |window, cx| {
+        window.click("toggle-recently-deleted", cx)
+    });
+    act(cx, window, |window, cx| {
+        window.click(format!("restore-{UNICODE_ID}"), cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["日本語 📝"]);
+    assert!(shell.read_with(cx, |shell, _| shell.frame().rows[0].is_pinned));
+    assert_eq!(deleted_count(&shell, cx), 1);
+}
+
+#[gpui_kit::test]
+fn unpinning_the_only_pinned_row_returns_keyboard_focus_to_search(cx: &mut TestAppContext) {
+    let (_profile, window, shell) = open_fixture(cx);
+    let id = shell.read_with(cx, |shell, _| {
+        shell.frame().selected_note.as_ref().unwrap().id
+    });
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        window.press("tab", cx);
+        window.press("tab", cx);
+        window.press("enter", cx);
+    });
+    act(cx, window, |window, cx| {
+        window.press("tab", cx);
+        window.press("tab", cx);
+        assert_eq!(window.find(format!("pin-note-{id}")).focused(), Some(true));
+        window.press("enter", cx);
+    });
+    act(cx, window, |window, _| {
+        assert!(window.try_find(format!("pin-note-{id}")).is_none());
+        assert_eq!(window.find("search").focused(), Some(true));
+    });
+}
+
+#[gpui_kit::test]
+fn deleting_the_open_note_from_its_row_opens_the_next_and_long_titles_keep_their_actions(
+    cx: &mut TestAppContext,
+) {
+    let (_profile, window, shell) = open_fixture(cx);
+    let long = "A very long Note Title that keeps going well past the width of the drawer";
+    act(cx, window, |window, cx| window.click("new-note", cx));
+    act(cx, window, |window, cx| window.input(long, cx));
+    let id = shell.read_with(cx, |shell, _| {
+        shell.frame().selected_note.clone().unwrap().id
+    });
+    let delete = format!("delete-note-{id}");
+    act(cx, window, |window, cx| window.click("toggle-notes", cx));
+    act(cx, window, |window, cx| {
+        let drawer = window.find("notes-drawer-trap").bounds();
+        let row = window.find(format!("note-{id}")).bounds();
+        let pin = window.find(format!("pin-note-{id}")).bounds();
+        let trash = window.find(delete.clone()).bounds();
+        assert!(row.right() <= pin.left(), "{row:?} {pin:?}");
+        assert!(pin.right() <= trash.left(), "{pin:?} {trash:?}");
+        assert!(trash.right() <= drawer.right(), "{trash:?} {drawer:?}");
+        window.click(delete.clone(), cx);
+    });
+    act(cx, window, |window, cx| {
+        let prompt = painted_in(window, cx, "confirm").join(" ");
+        assert!(prompt.contains(long), "{prompt}");
+        window.click("confirm-accept", cx);
+    });
+    assert_eq!(row_titles(&shell, cx), ["Release plan", "日本語 📝"]);
+    assert_eq!(selected_title(&shell, cx), "Release plan");
+    act(cx, window, |window, _| {
+        assert!(window.try_find("search").is_some());
+        assert_eq!(window.find("note-title").value(), Some("Release plan"));
+    });
+}

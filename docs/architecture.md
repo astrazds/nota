@@ -86,9 +86,11 @@ size, then flushes. A failed flush keeps the window open for a retry.
 
 The title and tags are GPUI `InputState` entities, and the body is a
 `TextareaState`. An edit event sends `Command::EditNote` with the Note UUID
-and the next edit sequence. The shell loads text into an editor only when the
-selected Note changes, so a save response never resets the caret or the undo
-history.
+and the next edit sequence. The shell loads text into an editor when the
+selected Note's identity changes. It also loads when a confirmation closes
+and the selected Note itself changed, which is how a Backup merge replaces
+the open Note. A save response does not load the editor, so it does not
+reset the caret or the undo history.
 
 Core Markdown formatting accepts UTF-8 byte ranges, and the editor reports
 its selection in UTF-8 bytes. `Shell::format` calls `Session::format`, which

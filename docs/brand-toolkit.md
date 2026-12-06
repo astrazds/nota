@@ -193,8 +193,8 @@ Nota's product typography is already decided:
 
 ### Type Character
 
-Gelasio is the reading face. Source Sans 3 keeps controls and Preview headings
-distinct from prose. Source Code Pro supports the Split editor and code
+Gelasio is the reading face, and Preview headings use it too. Source Sans 3
+is the face for controls. Source Code Pro supports the Split editor and code
 examples without making monospace typography the app's identity.
 
 ### Type Rules
@@ -501,7 +501,7 @@ Do not make a SaaS hero with abstract stats, floating cards, gradient text, or c
 
 - Keep the Note primary.
 - Use Warm Capture Yellow as a meaningful signal.
-- Use Gelasio for reading and Source Sans 3 for controls and headings.
+- Use Gelasio for reading, including Preview headings, and Source Sans 3 for controls.
 - Use Source Code Pro for the Split editor and code examples.
 - Keep Search and Note List as the discovery model.
 - Treat Backup as user-owned local preservation.

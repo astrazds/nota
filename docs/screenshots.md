@@ -10,7 +10,9 @@ the same Note and view. Nota applies one theme to the whole window.
 
 The captures use the GPUI app on Windows 11, built from source at version
 `2.0.0-alpha.1`, with an isolated profile and synthetic Notes. Each run set
-Theme in the profile's `preferences.json` before launch.
+Theme in the profile's `preferences.json` before launch. The top bar in this
+capture shows the word Nota between **New note** and **Settings**. That word
+was removed from the top bar on 4 December 2026.
 
 Each capture is the window's client area, without the title bar, at
 1770 × 1140 pixels. That is a 1180 × 760 window at 150% display scaling. The

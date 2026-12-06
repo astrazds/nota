@@ -54,7 +54,8 @@ offers a matching existing Tag as a button. When the collection has Tags that
 Nota can normalize, a **Clean up Tags?** prompt appears in the **Notes**
 drawer. Read the proposed changes before you choose **Apply cleanup**.
 
-The pin button beside the date pins or unpins the Note. The trash button moves
+The pin button beside the date pins or unpins the Note. The date is the day
+that Note last changed, on your local calendar. The trash button moves
 the Note to Recently Deleted. Each row in the Note List has the same two
 buttons, so you can pin or move a Note without opening it. Tab reaches them
 after the row.
@@ -127,6 +128,8 @@ Nota chooses the confirmation from the file.
   file. Recently Deleted, Theme, and Backup Health in that file are not
   applied.
 
+When a merge replaces the open Note, the editor shows the imported text.
+
 An older `noter.flat_collection` file and an older `noter.desktop_transition`
 file follow the same choices. Keep the original file until you have checked
 the notebook and reopened Nota.
@@ -174,7 +177,7 @@ Nota stores its data in one directory:
 | macOS | `~/Library/Application Support/net.astrazds.Nota` |
 
 `--data-dir` with a path selects a different directory. A relative path
-starts from the folder Nota runs in. **About Nota** in the **Notes** drawer
+starts from the current working directory. **About Nota** in the **Notes** drawer
 footer shows the directory in use. When Nota cannot open, for example because
 it is already open with the same notebook, a window says why.
 

@@ -31,6 +31,10 @@ runs on all three systems.
 
 ## What’s new in 2.0.0-alpha.2
 
+- One GPUI window on Windows, Linux, and macOS replaces the GTK and WinUI
+  frontends.
+- The window opens again at the size you left. Where the desktop draws no
+  title bar, Nota draws one.
 - Pin a Note or move it to **Recently deleted** from its row in the Notes
   drawer. To open a Search result with the keyboard, tab to it and press Enter.
 - Before a Backup merge, Nota warns when the file would replace a newer local

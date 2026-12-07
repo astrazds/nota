@@ -182,7 +182,7 @@ and builds on Rust 1.100.1. `fmt`, `check`, `clippy`, `test`, and
 These items wait for a later phase:
 
 - `check:labels` is removed, because no UI source exists to check
-  [the user guide](../usage.md) against. Phase 6 restores it for `nota-gui`.
+  [the user guide](../usage.md) against. Phase 6 left it removed.
 - The AppImage and Windows packaging scripts are removed. Phase 5 writes new
   ones.
 - `data/net.astrazds.Nota.desktop` still names `nota-desktop`.
@@ -527,8 +527,8 @@ Differences from the last GTK and WinUI release that stay:
   match.
 - Search runs on every keystroke. GTK waited 200 milliseconds.
 - There is no Search Hint.
-- There is no Note actions menu. Pin, **Edit tags**, and delete are buttons
-  below the Note Title, and the Note List rows have no menu.
+- There is no Note actions menu. Pin and delete are buttons below the Note
+  Title and on each Note List row. **Edit tags** stays below the Note Title.
 - Strikethrough and Insert table are formatting buttons, not menu items.
 - Backup has two actions with new names: **Save backup** and
   **Restore from backup**.
@@ -543,7 +543,10 @@ Open in phase 6:
   its state, and a panel has no dialog role.
 - No input method was tried. The spike showed that the editor draws Japanese
   text and did not test composing.
-- The interface was never run on a Linux or macOS desktop.
+- A packaged build ran on Fedora 45 with GNOME on Wayland on 2026-12-03.
+  That window had no title bar. Nota now draws one where the desktop draws
+  none. The checklist above has no complete Linux pass, and the app has not
+  run on a macOS desktop.
 
 ## Risks
 

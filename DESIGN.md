@@ -75,6 +75,12 @@ overlay drawer that does not shift the reading column. The drawer is 320 pixels
 wide and covers the full width in a compact window. The editor is unavailable
 until the drawer closes. Selecting a Note closes it.
 
+Where the desktop draws no window frame, Nota draws a title bar with
+minimize, maximize, and close. GNOME on Wayland is one such desktop. The main
+window's close button saves before it closes. The window that explains a
+failed open uses the same bar. A desktop that draws its own frame keeps that
+frame, and Nota does not draw a second bar.
+
 Keep the View Mode controls in one footer. Split uses one footer across both
 panes. The footer shows the word count on the left, **Write**, **Preview**,
 and **Split** in the middle, and the Save Status on the right. Split divides

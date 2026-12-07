@@ -4,8 +4,8 @@ Status: Implemented. The Native source cutover section below records completion.
 
 [ADR-0012](0012-windows-native-frontend.md) later added WinUI on Windows and
 moved application state, persistence, recovery, and Preview HTML into
-`nota-app`. The Linux GTK decision remains active. The original cutover
-description below records the workspace at that time.
+`nota-app`. The storage and format decisions from that Linux work stay. The
+original cutover description below records the workspace at that time.
 
 See [the decision index](README.md) and [current architecture](../architecture.md).
 
